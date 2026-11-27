@@ -13,9 +13,9 @@ from types import SimpleNamespace
 from typing import Any, Dict, List
 
 import pytest
-from step_rl.edge.backend import InMemoryBackend, LocalShopBackend, resolve_backend
 
 from step_rl.edge import catalog_registry, runtime
+from step_rl.edge.backend import InMemoryBackend, LocalShopBackend, resolve_backend
 from step_rl.edge.planner import CatalogItem, PromoInfo, plan_instruction
 from step_rl.edge.runtime import run_cart_transform, run_order_sequence, run_task
 from step_rl.edge.site import LocalShopServer

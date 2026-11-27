@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>商品详情 主购买区SKU(fixture)</title>
+<script>
+window.__clicks = JSON.parse(sessionStorage.getItem('__clicks') || '{}');
+function __save() { sessionStorage.setItem('__clicks', JSON.stringify(window.__clicks)); }
+function __hit(id) { window.__clicks[id] = (window.__clicks[id] || 0) + 1; __save(); return false; }
+</script>
+</head>
+<body>
+<h1>商品 200002</h1>
+<div id="summary" data-sku="200002"><span>京东价 ¥59.00</span></div>
+<div class="buy-btns">
+  <a href="#" id="add-area" onclick="return __hit('add-area')">加入购物车</a>
+</div>
+<div class="guess-like">
+  <div class="rec-item" data-sku="999">
+    <a href="#" id="rec-add" onclick="return __hit('rec-add')">加入购物车</a>
+  </div>
+</div>
+</body>
+</html>

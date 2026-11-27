@@ -260,6 +260,77 @@ def test_ac3_3_cdp_connect_failure_runtime_error_mentions_debug_port():
     _assert_cdp_connect_fails_with_hint(f"http://127.0.0.1:{_free_port()}")
 
 
+def test_cdp_without_existing_context_creates_and_closes_only_its_own(monkeypatch):
+    api = pytest.importorskip("playwright.async_api")
+    log: list[str] = []
+
+    class _Page:
+        def set_default_timeout(self, _ms):
+            pass
+
+        async def close(self):
+            log.append("page.close")
+
+    class _Context:
+        async def new_page(self):
+            return _Page()
+
+        async def close(self):
+            log.append("context.close")
+
+    class _Browser:
+        contexts: list = []
+
+        async def new_context(self):
+            log.append("new_context")
+            return _Context()
+
+        async def close(self):
+            log.append("browser.close")
+
+    class _Chromium:
+        async def connect_over_cdp(self, endpoint, timeout=None):
+            return _Browser()
+
+    class _PW:
+        chromium = _Chromium()
+
+        async def stop(self):
+            log.append("pw.stop")
+
+    class _Starter:
+        async def start(self):
+            return _PW()
+
+    monkeypatch.setattr(api, "async_playwright", lambda: _Starter())
+    session = BrowserSession(
+        site_name="t", mode="cdp", cdp_endpoint="http://127.0.0.1:9222", allow_cdp=True
+    )
+
+    async def run() -> None:
+        await session.open_session()
+        await session.close()
+
+    asyncio.run(run())
+    assert log == ["new_context", "page.close", "context.close", "pw.stop"]
+    assert "browser.close" not in log
+
+
+def test_cdp_endpoint_without_port_hints_default_debug_port():
+    pytest.importorskip("playwright.async_api")
+    session = BrowserSession(
+        site_name="t", mode="cdp", cdp_endpoint="http://127.0.0.1", allow_cdp=True
+    )
+
+    async def run() -> None:
+        with pytest.raises(RuntimeError) as info:
+            await session.open_session()
+        assert "--remote-debugging-port=9222" in str(info.value)
+        await session.close()
+
+    asyncio.run(run())
+
+
 @pytest.mark.parametrize("host", ["localhost", "[::1]"])
 def test_cdp_local_host_variants_pass_host_check_and_fail_at_connect(host):
     """localhost / [::1] are accepted by the host check (no ValueError)."""
@@ -321,7 +392,9 @@ def test_ac3_9_rate_limit_does_not_block_event_loop():
         return ticks, time.monotonic() - started
 
     ticks, elapsed = asyncio.run(run())
-    assert ticks >= 15
+    # A blocking time.sleep yields 0-1 ticks; under CI load an awaited sleep
+    # still yields several, so the bound separates the two without timing flakes.
+    assert ticks >= 5
     assert elapsed >= 0.9
 
 

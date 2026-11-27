@@ -20,14 +20,14 @@ from pathlib import Path
 from typing import Iterable, Sequence
 
 import pytest
+
+from step_rl.edge import site
 from step_rl.edge.catalog_registry import (
     CatalogEntry,
     lookup,
     register_catalog,
     scoped_catalog,
 )
-
-from step_rl.edge import site
 from step_rl.edge.hierarchical import decompose_task
 from step_rl.edge.observation import _missing_keywords
 from step_rl.edge.planner import CatalogItem

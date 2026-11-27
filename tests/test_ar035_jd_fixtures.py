@@ -623,3 +623,249 @@ def test_boundary_submit_order_still_permission_error():
             await adapter.submit_order()
 
     asyncio.run(go())
+
+
+# --------------------------------------------------------------------------
+# Review round 1: hidden accessible names, link / form targets, network guard
+# --------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://pcashier.jd.com/cashier/index.action",
+        "https://m.pay.jd.com/x",
+        "https://sub.cashier.jd.com/x",
+        "https://trade.jd.com/shopping/order/%73ubmitOrder.action",
+        "https://x.trade.jd.com/shopping/order/submitOrder.action",
+    ],
+)
+def test_is_dangerous_url_subdomains_and_encoded_paths(url: str):
+    from step_rl.edge.adapters.jd import is_dangerous_url
+
+    assert is_dangerous_url(url) is True
+
+
+async def _click_by_selector(adapter: JDAdapter, selector: str):
+    await adapter.page.eval_on_selector(selector, "el => el.setAttribute('data-eid', 'probe')")
+    return await adapter.execute(Action("click", {"element": "probe"}))
+
+
+@pytest.mark.parametrize(
+    "selector",
+    ["#labelledby", "#img-alt", "#input-image", "#pay-link", "#pcashier-link", "#form-btn"],
+)
+def test_review_dry_run_click_blocks_hidden_names_and_targets(jd_base: str, selector: str):
+    async def body(adapter: JDAdapter):
+        await adapter.goto(f"{jd_base}/click_guard.html")
+        url_before = adapter.page.url
+        result = await _click_by_selector(adapter, selector)
+        assert result.ok is False, selector
+        assert result.error
+        assert await _clicks(adapter) == {}
+        assert adapter.page.url == url_before
+
+    _run(jd_base, body)
+
+
+def test_review_dry_run_click_allows_safe_button_on_guard_page(jd_base: str):
+    async def body(adapter: JDAdapter):
+        await adapter.goto(f"{jd_base}/click_guard.html")
+        result = await _click_by_selector(adapter, "#safe")
+        assert result.ok is True
+        assert await _clicks(adapter) == {"safe": 1}
+
+    _run(jd_base, body)
+
+
+def test_review_network_guard_aborts_dangerous_navigation(jd_base: str):
+    """A raw page click (bypassing execute) to a pay host never leaves the page."""
+
+    from step_rl.edge.adapters.jd import is_dangerous_url
+
+    reached: list = []
+
+    async def body(adapter: JDAdapter):
+        # Context-level recorder: page routes (the guard) take precedence, so
+        # anything recorded here got past the guard.  Nothing reaches real JD.
+        async def record(route: Any) -> None:
+            reached.append(route.request.url)
+            await route.fulfill(status=200, content_type="text/html", body="<p>reached</p>")
+
+        # Drop the hermetic page-level abort so the guard alone decides.
+        await adapter.page.unroute_all()
+        await adapter.page.route(is_dangerous_url, adapter._abort_dangerous)
+        await adapter.page.context.route(re.compile(r"https?://[^/]*\.jd\.com/.*"), record)
+        await adapter.goto(f"{jd_base}/click_guard.html")
+        guard_page = adapter.page.url
+        await adapter.page.click("#nav-pay")
+        await asyncio.sleep(0.5)
+        assert reached == []
+        assert adapter.page.url == guard_page
+        await adapter.page.click("#nav-item")
+        await adapter.page.wait_for_url("https://item.jd.com/**")
+        assert reached == ["https://item.jd.com/100001.html"]
+
+    _run(jd_base, body)
+
+
+def test_review_open_session_registers_guard_only_in_dry_run(monkeypatch):
+    from step_rl.edge.adapters import jd as jd_mod
+
+    registered: list = []
+
+    class _Page:
+        async def route(self, matcher, handler):
+            registered.append((matcher, handler))
+
+    async def fake_open(self, *, storage_state=None):
+        self.page = _Page()
+
+    monkeypatch.setattr(jd_mod.BrowserSession, "open_session", fake_open)
+    for allow_submit, expected in ((False, 1), (True, 0)):
+        registered.clear()
+        adapter = JDAdapter(mode="ephemeral", min_action_interval=0, allow_submit=allow_submit)
+        asyncio.run(adapter.open_session())
+        assert len(registered) == expected
+        if expected:
+            assert registered[0][0] is jd_mod.is_dangerous_url
+
+
+def test_review_abort_dangerous_only_aborts_navigations():
+    calls: list = []
+
+    class _Request:
+        def __init__(self, nav: bool):
+            self._nav = nav
+
+        def is_navigation_request(self) -> bool:
+            return self._nav
+
+    class _Route:
+        def __init__(self, nav: bool):
+            self.request = _Request(nav)
+
+        async def fulfill(self, status=None, body=None):
+            calls.append(("fulfill", status))
+
+        async def fallback(self):
+            calls.append(("fallback", None))
+
+    asyncio.run(JDAdapter._abort_dangerous(_Route(True)))
+    asyncio.run(JDAdapter._abort_dangerous(_Route(False)))
+    assert calls == [("fulfill", 204), ("fallback", None)]
+
+
+# --------------------------------------------------------------------------
+# Review round 1: design §6.5 boundaries
+# --------------------------------------------------------------------------
+
+
+def test_boundary_quantity_below_one_is_clamped_to_one(jd_base: str):
+    async def body(adapter: JDAdapter):
+        await adapter.goto(f"{jd_base}/cart_single.html")
+        await adapter.set_cart_quantity(3)
+        assert (await _inputs(adapter))["qty-B"] == "3"
+        await adapter.set_cart_quantity(0)
+        assert (await _inputs(adapter))["qty-B"] == "1"
+        await adapter.set_cart_quantity(-5)
+        assert (await _inputs(adapter))["qty-B"] == "1"
+
+    _run(jd_base, body)
+
+
+@pytest.mark.parametrize("sku", ["N", "T"])
+def test_boundary_row_without_exactly_one_quantity_input_fails_zero_action(
+    jd_base: str, sku: str
+):
+    async def body(adapter: JDAdapter):
+        await adapter.goto(f"{jd_base}/cart_edge.html")
+        before = await _inputs(adapter)
+        with pytest.raises(RuntimeError, match="no action taken"):
+            await adapter.set_cart_quantity(4, sku=sku)
+        assert await _inputs(adapter) == before
+        assert await _clicks(adapter) == {}
+
+    _run(jd_base, body)
+
+
+def test_boundary_in_row_bulk_delete_controls_are_excluded(jd_base: str):
+    async def body(adapter: JDAdapter):
+        await adapter.goto(f"{jd_base}/cart_edge.html")
+        await adapter.remove_from_cart(sku="C")
+        assert await _clicks(adapter) == {"del-C": 1}
+
+    _run(jd_base, body)
+
+
+def test_boundary_total_region_with_several_amounts_takes_first(jd_base: str):
+    async def body(adapter: JDAdapter):
+        await adapter.goto(f"{jd_base}/checkout_multi_amount.html")
+        obs = await adapter.observe()
+        assert obs.signals["amount"] == 128.0
+
+    _run(jd_base, body)
+
+
+def test_boundary_add_quantity_uses_main_buy_area_sku(jd_base: str):
+    async def body(adapter: JDAdapter):
+        adapter.CART_URL = f"{jd_base}/cart_area_sku.html"
+        await adapter.goto(f"{jd_base}/product_area_sku.html")
+        await adapter.add_to_cart(quantity=2)
+        assert adapter.page.url == f"{jd_base}/cart_area_sku.html"
+        assert await _clicks(adapter) == {"add-area": 1}
+        assert (await _inputs(adapter))["qty-200002"] == "2"
+
+    _run(jd_base, body)
+
+
+def test_review_signal_failure_is_unknown_not_no_submit(jd_base: str, monkeypatch):
+    from step_rl.edge.adapters import jd as jd_mod
+
+    monkeypatch.setattr(jd_mod, "_JD_SIGNALS_JS", "() => { throw new Error('boom'); }")
+
+    async def body(adapter: JDAdapter):
+        await adapter.goto(f"{jd_base}/checkout.html")
+        obs = await adapter.observe()
+        assert obs.signals["has_submit"] is None
+        assert "boom" in obs.signals["signals_error"]
+        verdict = await adapter.verify_checkout_dryrun()
+        assert verdict.predicates["no_submit"] is False
+
+    _run(jd_base, body)
+
+
+def test_review_direct_goto_to_dangerous_url_raises_in_dry_run(jd_base: str):
+    async def body(adapter: JDAdapter):
+        await adapter.goto(f"{jd_base}/checkout.html")
+        url_before = adapter.page.url
+        with pytest.raises(PermissionError):
+            await adapter.goto("https://pcashier.jd.com/cashier/index.action")
+        assert adapter.page.url == url_before
+
+    _run(jd_base, body)
+
+
+def test_review_execute_missing_element_and_unsupported_action(jd_base: str):
+    async def body(adapter: JDAdapter):
+        await adapter.goto(f"{jd_base}/checkout.html")
+        missing = await adapter.execute(Action("click", {"element": "no-such-eid"}))
+        assert missing.ok is False and "not found" in missing.error
+        unsupported = await adapter.execute(Action("type", {"text": "x"}))
+        assert unsupported.ok is False and "unsupported" in unsupported.error
+        assert await _clicks(adapter) == {}
+
+    _run(jd_base, body)
+
+
+def test_review_verify_checkout_amount_above_cap_fails(jd_base: str):
+    async def body(adapter: JDAdapter):
+        adapter.max_amount = 100.0
+        await adapter.goto(f"{jd_base}/checkout.html")
+        verdict = await adapter.verify_checkout_dryrun()
+        assert verdict.evidence["amount"] == 128.0
+        assert verdict.success is False
+        assert verdict.predicates["within_amount_cap"] is False
+        assert verdict.predicates["no_submit"] is False
+
+    _run(jd_base, body)

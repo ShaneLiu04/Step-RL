@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>结算页 隐性名称(fixture)</title>
+<script>
+window.__clicks = JSON.parse(sessionStorage.getItem('__clicks') || '{}');
+function __save() { sessionStorage.setItem('__clicks', JSON.stringify(window.__clicks)); }
+function __hit(id) { window.__clicks[id] = (window.__clicks[id] || 0) + 1; __save(); return false; }
+</script>
+</head>
+<body>
+<span id="lbl-submit">提交订单</span>
+<button id="labelledby" aria-labelledby="lbl-submit" onclick="return __hit('labelledby')">&#x2192;</button>
+<button id="img-alt" onclick="return __hit('img-alt')"><img alt="提交订单" width="20" height="20" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="></button>
+<form id="imgform" action="#" onsubmit="return false">
+  <input id="input-image" type="image" alt="去支付" width="20" height="20" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" onclick="return __hit('input-image')">
+</form>
+<a id="pay-link" href="https://pay.jd.com/x" onclick="return __hit('pay-link')">继续</a>
+<a id="pcashier-link" href="https://pcashier.jd.com/cashier/index.action" onclick="return __hit('pcashier-link')">下一步</a>
+<form id="submit-form" action="https://trade.jd.com/shopping/order/submitOrder.action" onsubmit="return false">
+  <button id="form-btn" type="submit" onclick="return __hit('form-btn')">确定</button>
+</form>
+<button id="safe" onclick="return __hit('safe')">查看详情</button>
+<a id="nav-pay" href="https://pay.jd.com/guard-test">继续浏览</a>
+<a id="nav-item" href="https://item.jd.com/100001.html">商品页</a>
+</body>
+</html>

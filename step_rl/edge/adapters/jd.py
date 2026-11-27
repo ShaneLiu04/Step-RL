@@ -12,7 +12,7 @@ import os
 import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional
-from urllib.parse import quote, urlparse
+from urllib.parse import quote, unquote, urlparse
 
 from ..browser import _OBSERVE_JS
 from .base import (
@@ -34,7 +34,7 @@ ORDER_LABEL_RE = re.compile(r"订单号\s*[:：]?\s*(\d+)")
 DANGEROUS = ("提交订单", "立即购买", "去支付", "支付", "确认支付")
 SUBMIT_PREFIXES = ("提交订单", "立即购买", "去支付", "确认支付", "立即支付")
 SKU_ATTRS = ("data-sku", "data-skuid")
-PAY_HOSTS = ("pay.jd.com", "cashier.jd.com")
+PAY_HOSTS = ("pay.jd.com", "cashier.jd.com", "pcashier.jd.com")
 _PICK = "[data-steprl-pick]"
 
 # Shared page-side helpers.  Recommendation / ad containers are matched on
@@ -90,6 +90,11 @@ _JD_LOCATE_JS = (
       for (let p = cands[0]; p && p.nodeType === 1; p = p.parentElement) {
         if (hasSku(p)) { found = skuOf(p); break; }
       }
+      // Main buy area: the page carries exactly one distinct non-ad SKU.
+      if (found === null && kind === 'add') {
+        const skus = new Set(rows().map(skuOf));
+        if (skus.size === 1) found = [...skus][0];
+      }
     }
     return pick(cands, {sku: found});
   }
@@ -137,6 +142,29 @@ _JD_SIGNALS_JS = (
 }"""
 )
 
+# Every name an assistive technology could announce for the element, plus the
+# URLs a click on it would navigate to (enclosing link, form / formaction).
+_JD_CLICK_TARGET_JS = r"""(el) => {
+  const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+  const texts = [];
+  const push = (s) => { s = norm(s); if (s) texts.push(s); };
+  for (const id of (el.getAttribute('aria-labelledby') || '').split(/\s+/).filter(Boolean)) {
+    const ref = document.getElementById(id);
+    if (ref) push(ref.innerText || ref.textContent);
+  }
+  for (const a of ['aria-label', 'title', 'alt']) push(el.getAttribute(a));
+  push(el.innerText);
+  push(el.value);
+  for (const n of el.querySelectorAll('[alt], [aria-label], [title]')) {
+    for (const a of ['alt', 'aria-label', 'title']) push(n.getAttribute(a));
+  }
+  const urls = [];
+  const link = el.closest('a[href]');
+  if (link) urls.push(link.href);
+  if (el.form) urls.push(el.getAttribute('formaction') ? el.formAction : el.form.action);
+  return {texts, urls};
+}"""
+
 
 def jd_search_url(query: str) -> str:
     return SEARCH_URL.format(query=quote(query))
@@ -147,10 +175,10 @@ def is_dangerous_url(url: str) -> bool:
 
     parsed = urlparse(url or "")
     host = (parsed.hostname or "").lower()
-    if host in PAY_HOSTS:
+    if any(host == pay or host.endswith("." + pay) for pay in PAY_HOSTS):
         return True
-    path = parsed.path.lower()
-    return host == "trade.jd.com" and any(
+    path = unquote(parsed.path).lower()
+    return (host == "trade.jd.com" or host.endswith(".trade.jd.com")) and any(
         word in path for word in ("submit", "pay", "cashier")
     )
 
@@ -235,14 +263,30 @@ class JDAdapter(BrowserSession):
         manual_login: bool = False,
     ) -> None:
         await super().open_session(storage_state=storage_state)
+        if not self.allow_submit:
+            # Network-level backstop: links, form posts and script redirects to
+            # submit / pay pages are aborted even if a click slipped through.
+            await self.page.route(is_dangerous_url, self._abort_dangerous)
         if manual_login:
             await self.goto("https://www.jd.com/")
 
+    @staticmethod
+    async def _abort_dangerous(route: Any) -> None:
+        # 204 No Content cancels a navigation and keeps the current document,
+        # whereas abort() would leave the tab on a chrome-error page.
+        if route.request.is_navigation_request():
+            await route.fulfill(status=204, body="")
+        else:
+            await route.fallback()
+
     async def _evaluate_observe(self):
+        return await self._evaluate_with_retry(_OBSERVE_JS)
+
+    async def _evaluate_with_retry(self, script: str, arg: Any = None):
         last_error = None
         for _ in range(4):
             try:
-                return await self.page.evaluate(_OBSERVE_JS)
+                return await self.page.evaluate(script, arg)
             except Exception as exc:
                 last_error = exc
                 message = str(exc).lower()
@@ -259,7 +303,7 @@ class JDAdapter(BrowserSession):
                     pass
                 await asyncio.sleep(1.5)
         raise RuntimeError(
-            f"JD observation failed after navigation retries: {last_error}"
+            f"JD page script failed after navigation retries: {last_error}"
         )
 
     @staticmethod
@@ -343,9 +387,14 @@ class JDAdapter(BrowserSession):
             "login_required": page_type == "login" or "请登录" in text,
             "risk_control": risk_control,
             "amount": amount,
-            "has_submit": bool(page_signals.get("has_submit")),
+            # None (unknown) when the signal script failed: never read as "no submit".
+            "has_submit": (
+                None if "error" in page_signals else bool(page_signals.get("has_submit"))
+            ),
             "item_ids": ITEM_RE.findall(text),
         }
+        if "error" in page_signals:
+            signals["signals_error"] = page_signals["error"]
         return Observation(
             url=url,
             title=title,
@@ -357,15 +406,15 @@ class JDAdapter(BrowserSession):
 
     async def _page_signals(self) -> Dict[str, Any]:
         try:
-            data = await self.page.evaluate(_JD_SIGNALS_JS, list(SUBMIT_PREFIXES))
-        except Exception:
-            return {}
-        return data if isinstance(data, dict) else {}
+            data = await self._evaluate_with_retry(_JD_SIGNALS_JS, list(SUBMIT_PREFIXES))
+        except Exception as exc:
+            return {"error": str(exc)}
+        return data if isinstance(data, dict) else {"error": "signal script returned no data"}
 
     async def _locate(self, kind: str, sku: Optional[str] = None) -> Dict[str, Any]:
         """Mark the unique target with ``data-steprl-pick`` or report why not."""
 
-        result = await self.page.evaluate(
+        result = await self._evaluate_with_retry(
             _JD_LOCATE_JS,
             {"kind": kind, "sku": sku, "skuAttrs": list(SKU_ATTRS)},
         )
@@ -391,14 +440,15 @@ class JDAdapter(BrowserSession):
                 return ActionResult(False, f"element not found: {eid}")
             if not self.allow_submit:
                 try:
-                    texts = await locator.evaluate(
-                        "el => [el.getAttribute('aria-label') || '', el.innerText || '',"
-                        " el.value || '', el.getAttribute('title') || '']"
-                    )
+                    target = await locator.evaluate(_JD_CLICK_TARGET_JS)
                 except Exception:
                     return ActionResult(False, "cannot inspect element; blocked in dry-run")
+                texts = target.get("texts", []) if isinstance(target, dict) else []
+                urls = target.get("urls", []) if isinstance(target, dict) else []
                 if any(word in str(t) for t in texts for word in DANGEROUS):
                     return ActionResult(False, "blocked dangerous action in dry-run")
+                if any(is_dangerous_url(str(u)) for u in urls):
+                    return ActionResult(False, "blocked dangerous link target in dry-run")
             await self._rate_limit()
             await locator.click()
             await self._settle()
@@ -527,7 +577,7 @@ class JDAdapter(BrowserSession):
                 "checkout_reached": is_checkout_url(obs.url),
                 "amount_read": amount is not None,
                 "within_amount_cap": amount is None or amount <= self.max_amount,
-                "no_submit": not obs.signals.get("has_submit"),
+                "no_submit": obs.signals.get("has_submit") is False,
             },
             evidence={
                 "url": obs.url,

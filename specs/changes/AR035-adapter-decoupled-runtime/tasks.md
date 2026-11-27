@@ -45,7 +45,7 @@
 - 完成：T001–T013 全部 passing（Red 测试由独立子代理编写，Green 由主代理实现）
 - 新增测试：`test_ar035_registry.py` 48、`test_ar035_backend.py` 20、`test_ar035_session.py` 58（含真实 Edge AC1.5 / AC3.4 / AC3.5）、`test_ar035_jd_fixtures.py` 58（`tests/fixtures/jd/` 19 页离线夹具，`*.jd.com` 全部拦截）
 - 回归：`pytest tests` 487 passed / 3 skipped（基线 303）；`ruff check step_rl tests scripts` 通过；`eval --suite unified` 30/30、0 LLM 步、276 技能步；`privacy-scan` CLEAN
-- 覆盖率：本机未安装 `pytest-cov` / `coverage`，内网 pip 源无该包，design §6.5 覆盖率目标未出具量化证据，留待 review 阶段评估
+- 覆盖率：本机未安装 `pytest-cov` / `coverage`，内网 pip 源无该包；review 第 1 轮改用标准库 `sys.settrace` 行覆盖脚本测量（见下方审查记录）
 - 行为变化：JD 写操作改为“唯一定位，否则零动作抛错”；`read_orders` 只认“订单号”标签后的数字；`has_submit` 仅匹配可点击控件前缀
 
 ## 阶段门控记录
@@ -85,3 +85,20 @@
 - 门控结果：PASS（第 1 轮）
 - 遗留 Minor（已并入 design.md）：`induce_batch_template` 注册表名称并入 `name_map`；`RemoteReadOnlyAdapter.headless` 改 `Optional`；CLI 用例断言 `--sku`
 - 审查代理：sdd-gate-reviewer
+
+### 2026-11-27 审查记录
+
+- 审查结果：FAIL（第 1 轮），0 Critical / 4 Important / 4 Minor
+- 通过项：S1、S2、S3、S5、D1、D3、C1、C2
+- Important（已修复）：
+  - C3：`ruff check --no-cache` 报 2 个 I001（Red 阶段测试导入顺序，带缓存运行未暴露）→ `--fix`；NFR 验收统一改用 `--no-cache`
+  - D2：dry-run 点击拦截未取可访问名 → 页内脚本取 aria-labelledby / aria-label / title / alt / innerText / value / 子孙 alt，并对所在链接 href、表单 action / formaction 套 `is_dangerous_url`；新增 dry-run 页面级网络兜底（危险 URL 的导航请求以 204 取消，保持当前页面）
+  - S4：§6.5 边界补测：`quantity<1` 按 1、行内数量框 0 / 2 个零动作、行内“删除选中 / 批量 / 清空”排除、cdp 端点无端口、总额区多金额取第一个、主购买区 SKU、cdp 无现有上下文时自建并只关自建
+  - S4：覆盖率证据缺失 → 标准库 `sys.settrace` 行覆盖（下表）
+- Minor（同轮修复，均为安全侧加固，不改 design 接口）：`_locate` / 信号脚本套用导航重试；SKU 增加“页面唯一非推荐区 SKU”兜底；信号脚本失败时 `has_submit=None` + `signals_error`，`no_submit` 仅在确认为 False 时成立；`is_dangerous_url` 改子域后缀匹配、增 `pcashier.jd.com`、路径先 `unquote`
+- 覆盖率（`tests/test_ar035_*.py` + `tests/test_edge_adapters.py`，217 用例）：
+  - `catalog_registry.py` 语句 100%（47/47）；`backend.py` 语句 100%（54/54）——达成 ≥95% 目标
+  - `session.py` 90.6%：未覆盖行均为 AR035 之前的既有代码（`save_storage_state`、`_require`、页数预算、evidence 截图），另 1 行为 `mkdir(exist_ok=True)` 后不可达的防御分支；三种模式分支全部覆盖
+  - `jd.py` 83.1%：未覆盖行均为既有只读函数（`search`、`product_links`、`read_cart`、`order_status`、页面类型分支、`auth_hooks`）与 `locator.evaluate` 异常兜底；F4 新增 / 修改函数判定全部覆盖
+- 回归：`pytest tests` 514 passed / 3 skipped；ruff（--no-cache）通过；unified 30/30、0 LLM；privacy-scan CLEAN
+- 审查代理：独立合规审查子 Agent
