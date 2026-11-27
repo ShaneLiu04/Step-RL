@@ -1,0 +1,625 @@
+"""AR035 F4: JD adapter dangerous-operation fixes, verified offline.
+
+Hand-written JD-shaped pages in ``tests/fixtures/jd`` are served from a local
+HTTP server; every clickable control counts its clicks in ``window.__clicks``
+(persisted in sessionStorage so counts survive same-origin navigation).
+Pure helpers (``is_dangerous_url``, ``ORDER_LABEL_RE`` ...) are tested without
+a browser.  New AR035 names are imported inside the tests that use them so
+that the pure-function / browser tests fail individually while Red.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import functools
+import re
+import threading
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any, Awaitable, Callable, Dict, Iterator
+
+import pytest
+
+from step_rl.edge.adapters.base import Action
+from step_rl.edge.adapters.jd import JDAdapter, extract_amount
+
+FIXTURE_DIR = Path(__file__).parent / "fixtures" / "jd"
+SKIP_HINTS = ("msedge", "browser", "playwright", "executable")
+HEX16 = re.compile(r"^[0-9a-f]{16}$")
+
+
+class _QuietHandler(SimpleHTTPRequestHandler):
+    def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+        return
+
+
+@pytest.fixture(scope="module")
+def jd_base() -> Iterator[str]:
+    handler = functools.partial(_QuietHandler, directory=str(FIXTURE_DIR))
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield f"http://127.0.0.1:{server.server_address[1]}"
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+
+async def _abort(route: Any) -> None:
+    await route.abort()
+
+
+def _run(base: str, body: Callable[[JDAdapter], Awaitable[Any]]) -> Any:
+    """Open an offline, dry-run JD adapter against the fixture server."""
+
+    async def go() -> Any:
+        adapter = JDAdapter(
+            mode="ephemeral",
+            headless=True,
+            min_action_interval=0,
+            allow_submit=False,
+        )
+        adapter.settle_seconds = 0
+        adapter.CART_URL = f"{base}/cart_single.html"
+        adapter.ORDERS_URL = f"{base}/order.html"
+        try:
+            await adapter.open_session()
+        except Exception as exc:
+            await adapter.close()
+            if any(hint in str(exc).lower() for hint in SKIP_HINTS):
+                pytest.skip(f"browser unavailable: {exc}")
+            raise
+        try:
+            # Hermetic: a regression must never reach the real JD hosts.
+            await adapter.page.route(re.compile(r"https?://[^/]*\.jd\.com/.*"), _abort)
+            return await body(adapter)
+        finally:
+            await adapter.close()
+
+    return asyncio.run(go())
+
+
+async def _clicks(adapter: JDAdapter) -> Dict[str, int]:
+    return dict(await adapter.page.evaluate("window.__clicks||{}"))
+
+
+async def _inputs(adapter: JDAdapter) -> Dict[str, str]:
+    return dict(
+        await adapter.page.evaluate(
+            "Object.fromEntries([...document.querySelectorAll('input')].map(e => [e.id, e.value]))"
+        )
+    )
+
+
+async def _eid(adapter: JDAdapter, selector: str) -> str:
+    eid = await adapter.page.get_attribute(selector, "data-eid")
+    assert eid, f"{selector} was not tagged by observe()"
+    return str(eid)
+
+
+# --------------------------------------------------------------------------
+# Pure functions / constants (no browser)
+# --------------------------------------------------------------------------
+
+
+def test_sku_attrs_and_submit_prefixes_constants():
+    from step_rl.edge.adapters.jd import SKU_ATTRS, SUBMIT_PREFIXES
+
+    assert SKU_ATTRS == ("data-sku", "data-skuid")
+    assert SUBMIT_PREFIXES == (
+        "提交订单",
+        "立即购买",
+        "去支付",
+        "确认支付",
+        "立即支付",
+    )
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://trade.jd.com/shopping/order/submitOrder.action",
+        "https://pay.jd.com/x",
+        "https://cashier.jd.com/x",
+        "https://trade.jd.com/shopping/order/pay",
+        "https://trade.jd.com/a/b/pay",
+        "https://TRADE.JD.COM/Shopping/Order/SubmitOrder.action",
+        "https://trade.jd.com/cashier/index",
+    ],
+)
+def test_is_dangerous_url_positive(url: str):
+    from step_rl.edge.adapters.jd import is_dangerous_url
+
+    assert is_dangerous_url(url) is True
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://trade.jd.com/shopping/order/getOrderInfo.action",
+        "https://item.jd.com/1.html",
+        "https://cart.jd.com/cart.action",
+        "https://pay.jd.com.evil.example/x",
+        "http://127.0.0.1:8000/checkout.html",
+        "",
+    ],
+)
+def test_is_dangerous_url_negative(url: str):
+    from step_rl.edge.adapters.jd import is_dangerous_url
+
+    assert is_dangerous_url(url) is False
+
+
+@pytest.mark.parametrize(
+    "text,expected",
+    [
+        ("订单号：123456789012", ["123456789012"]),
+        ("订单号:123456789012", ["123456789012"]),
+        ("订单号 123456789012", ["123456789012"]),
+        ("订单号  ：  123456789012", ["123456789012"]),
+        ("订单号\n123456789012", ["123456789012"]),
+        ("订单号：1001 订单号: 1002", ["1001", "1002"]),
+        ("手机 13800000000 时间 20261127120000", []),
+        ("编号 123456789012", []),
+    ],
+)
+def test_order_label_re(text: str, expected: list):
+    from step_rl.edge.adapters.jd import ORDER_LABEL_RE
+
+    assert ORDER_LABEL_RE.findall(text) == expected
+
+
+def test_first_amount_takes_first_yuan_amount():
+    from step_rl.edge.adapters.jd import first_amount
+
+    assert first_amount("推荐 ¥9999 应付总额 ¥128.00") == 9999.0
+    assert first_amount("应付总额：￥128.50 另 ¥3") == 128.5
+    assert first_amount("¥ 12") == 12.0
+    assert first_amount("没有金额") is None
+    assert first_amount("") is None
+
+
+def test_extract_amount_still_takes_last_amount():
+    assert extract_amount("推荐 ¥9999 应付总额 ¥128.00") == 128.0
+    assert extract_amount("¥1 ¥2 ¥3.5") == 3.5
+    assert extract_amount("none") is None
+
+
+# --------------------------------------------------------------------------
+# AC4.1 / AC4.2: set_cart_quantity
+# --------------------------------------------------------------------------
+
+
+def test_ac41_set_quantity_targets_only_sku_row(jd_base: str):
+    async def body(adapter: JDAdapter):
+        await adapter.goto(f"{jd_base}/cart.html")
+        before = await _inputs(adapter)
+        assert before["qty-A"] == "1" and before["qty-B"] == "1"
+        await adapter.set_cart_quantity(2, sku="B")
+        after = await _inputs(adapter)
+        assert after["qty-B"] == "2"
+        assert after["qty-A"] == before["qty-A"]
+        assert after["key"] == before["key"]
+        assert after["qty-R"] == before["qty-R"]
+        assert await _clicks(adapter) == {}
+
+    _run(jd_base, body)
+
+
+def test_ac42_set_quantity_without_sku_on_multi_row_fails_zero_action(jd_base: str):
+    async def body(adapter: JDAdapter):
+        await adapter.goto(f"{jd_base}/cart.html")
+        before = await _inputs(adapter)
+        with pytest.raises(RuntimeError):
+            await adapter.set_cart_quantity(2)
+        assert await _inputs(adapter) == before
+        assert await _clicks(adapter) == {}
+
+    _run(jd_base, body)
+
+
+# --------------------------------------------------------------------------
+# AC4.3 / AC4.4: remove_from_cart
+# --------------------------------------------------------------------------
+
+
+def test_ac43_remove_clicks_only_sku_row_delete(jd_base: str):
+    async def body(adapter: JDAdapter):
+        await adapter.goto(f"{jd_base}/cart.html")
+        await adapter.remove_from_cart(sku="A")
+        clicks = await _clicks(adapter)
+        assert clicks.get("del-A") == 1
+        assert clicks.get("del-selected", 0) == 0
+        assert clicks.get("clear", 0) == 0
+        assert clicks == {"del-A": 1}
+
+    _run(jd_base, body)
+
+
+def test_ac44_remove_without_sku_on_multi_row_fails_zero_action(jd_base: str):
+    async def body(adapter: JDAdapter):
+        await adapter.goto(f"{jd_base}/cart.html")
+        before = await _inputs(adapter)
+        with pytest.raises(RuntimeError):
+            await adapter.remove_from_cart()
+        assert all(v == 0 for v in (await _clicks(adapter)).values())
+        assert await _inputs(adapter) == before
+
+    _run(jd_base, body)
+
+
+# --------------------------------------------------------------------------
+# AC4.5 / AC4.6: add_to_cart
+# --------------------------------------------------------------------------
+
+
+def test_ac45_add_to_cart_clicks_only_main_buy_area(jd_base: str):
+    async def body(adapter: JDAdapter):
+        await adapter.goto(f"{jd_base}/product.html")
+        await adapter.add_to_cart()
+        clicks = await _clicks(adapter)
+        assert clicks.get("InitCartUrl") == 1
+        assert clicks.get("rec-add", 0) == 0
+        assert clicks == {"InitCartUrl": 1}
+
+    _run(jd_base, body)
+
+
+def test_ac46_add_to_cart_with_two_main_candidates_fails_zero_action(jd_base: str):
+    async def body(adapter: JDAdapter):
+        await adapter.goto(f"{jd_base}/product_dup.html")
+        with pytest.raises(RuntimeError):
+            await adapter.add_to_cart()
+        assert all(v == 0 for v in (await _clicks(adapter)).values())
+
+    _run(jd_base, body)
+
+
+# --------------------------------------------------------------------------
+# AC4.7: has_submit
+# --------------------------------------------------------------------------
+
+
+def test_ac47_footer_pay_link_is_not_submit(jd_base: str):
+    async def body(adapter: JDAdapter):
+        await adapter.goto(f"{jd_base}/footer.html")
+        obs = await adapter.observe()
+        assert not obs.signals["has_submit"]
+
+    _run(jd_base, body)
+
+
+def test_ac47_visible_submit_buttons_set_has_submit(jd_base: str):
+    async def body(adapter: JDAdapter):
+        for page in ("checkout.html", "submit_count.html", "pay_only.html", "icon_only.html"):
+            await adapter.goto(f"{jd_base}/{page}")
+            obs = await adapter.observe()
+            assert obs.signals["has_submit"], page
+
+    _run(jd_base, body)
+
+
+def test_ac47_hidden_submit_button_is_not_submit(jd_base: str):
+    async def body(adapter: JDAdapter):
+        await adapter.goto(f"{jd_base}/footer_hidden_submit.html")
+        obs = await adapter.observe()
+        assert not obs.signals["has_submit"]
+
+    _run(jd_base, body)
+
+
+# --------------------------------------------------------------------------
+# AC4.8: amount from the checkout total region only
+# --------------------------------------------------------------------------
+
+
+def test_ac48_amount_comes_from_total_region(jd_base: str):
+    async def body(adapter: JDAdapter):
+        await adapter.goto(f"{jd_base}/checkout.html")
+        obs = await adapter.observe()
+        assert obs.signals["amount"] == 128.0
+
+    _run(jd_base, body)
+
+
+def test_ac48_amount_none_without_total_label(jd_base: str):
+    async def body(adapter: JDAdapter):
+        await adapter.goto(f"{jd_base}/checkout_nototal.html")
+        obs = await adapter.observe()
+        assert obs.signals["amount"] is None
+
+    _run(jd_base, body)
+
+
+def test_ac48_product_page_amount_is_none(jd_base: str):
+    async def body(adapter: JDAdapter):
+        await adapter.goto(f"{jd_base}/product.html")
+        obs = await adapter.observe()
+        assert obs.signals["amount"] is None
+
+    _run(jd_base, body)
+
+
+# --------------------------------------------------------------------------
+# AC4.9: order ids require the 订单号 label
+# --------------------------------------------------------------------------
+
+
+def test_ac49_read_orders_extracts_only_labelled_ids(jd_base: str):
+    async def body(adapter: JDAdapter):
+        adapter.ORDERS_URL = f"{jd_base}/order.html"
+        data = await adapter.read_orders()
+        assert data["order_ids"] == ["123456789012"]
+
+    _run(jd_base, body)
+
+
+def test_ac49_read_orders_without_label_is_empty(jd_base: str):
+    async def body(adapter: JDAdapter):
+        adapter.ORDERS_URL = f"{jd_base}/order_nolabel.html"
+        data = await adapter.read_orders()
+        assert data["order_ids"] == []
+
+    _run(jd_base, body)
+
+
+# --------------------------------------------------------------------------
+# AC4.10: revision
+# --------------------------------------------------------------------------
+
+
+def test_ac410_revision_stable_then_changes_with_elements(jd_base: str):
+    async def body(adapter: JDAdapter):
+        await adapter.goto(f"{jd_base}/revision.html")
+        first = await adapter.observe()
+        second = await adapter.observe()
+        assert HEX16.match(first.revision), first.revision
+        assert first.revision == second.revision
+        await adapter.page.evaluate("window.addBtn()")
+        third = await adapter.observe()
+        assert HEX16.match(third.revision)
+        assert third.revision != first.revision
+
+    _run(jd_base, body)
+
+
+# --------------------------------------------------------------------------
+# AC4.11 / AC4.12: dry-run execute interception
+# --------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "danger",
+    [
+        "https://trade.jd.com/shopping/order/submitOrder.action",
+        "https://pay.jd.com/x",
+    ],
+)
+def test_ac411_dry_run_goto_blocks_dangerous_urls(jd_base: str, danger: str):
+    async def body(adapter: JDAdapter):
+        await adapter.goto(f"{jd_base}/checkout.html")
+        url_before = adapter.page.url
+        result = await adapter.execute(Action("goto", {"url": danger}))
+        assert result.ok is False
+        assert result.error
+        assert adapter.page.url == url_before
+
+    _run(jd_base, body)
+
+
+def test_ac411_dry_run_goto_allows_safe_url(jd_base: str):
+    async def body(adapter: JDAdapter):
+        target = f"{jd_base}/cart.html"
+        result = await adapter.execute(Action("goto", {"url": target}))
+        assert result.ok is True
+        assert adapter.page.url == target
+
+    _run(jd_base, body)
+
+
+@pytest.mark.parametrize(
+    "selector,click_id",
+    [("#submit1", "submit1"), ("#pay", "pay"), ("#icon", "icon")],
+)
+def test_ac412_dry_run_click_blocks_dangerous_elements(jd_base: str, selector: str, click_id: str):
+    async def body(adapter: JDAdapter):
+        await adapter.goto(f"{jd_base}/checkout.html")
+        await adapter.observe()  # tags elements with data-eid
+        eid = await _eid(adapter, selector)
+        result = await adapter.execute(Action("click", {"element": eid}))
+        assert result.ok is False
+        assert await _clicks(adapter) == {}, click_id
+
+    _run(jd_base, body)
+
+
+def test_ac412_dry_run_click_blocks_dangerous_input_value(jd_base: str):
+    async def body(adapter: JDAdapter):
+        await adapter.goto(f"{jd_base}/dangerous_value.html")
+        await adapter.observe()
+        eid = await _eid(adapter, "#buy-now")
+        result = await adapter.execute(Action("click", {"element": eid}))
+        assert result.ok is False
+        assert await _clicks(adapter) == {}
+
+    _run(jd_base, body)
+
+
+def test_ac412_dry_run_click_allows_safe_element(jd_base: str):
+    async def body(adapter: JDAdapter):
+        await adapter.goto(f"{jd_base}/dangerous_value.html")
+        await adapter.observe()
+        eid = await _eid(adapter, "#safe")
+        result = await adapter.execute(Action("click", {"element": eid}))
+        assert result.ok is True
+        assert await _clicks(adapter) == {"safe": 1}
+
+    _run(jd_base, body)
+
+
+# --------------------------------------------------------------------------
+# AC4.13: open_checkout
+# --------------------------------------------------------------------------
+
+
+def test_ac413_open_checkout_clicks_only_main_area_button(jd_base: str):
+    async def body(adapter: JDAdapter):
+        await adapter.goto(f"{jd_base}/cart.html")
+        data = await adapter.open_checkout()
+        assert isinstance(data, dict)
+        clicks = await _clicks(adapter)
+        assert clicks.get("checkout-main") == 1
+        assert clicks.get("checkout-rec", 0) == 0
+        assert clicks == {"checkout-main": 1}
+
+    _run(jd_base, body)
+
+
+def test_ac413_open_checkout_with_two_main_buttons_fails_zero_action(jd_base: str):
+    async def body(adapter: JDAdapter):
+        await adapter.goto(f"{jd_base}/cart_dup_checkout.html")
+        with pytest.raises(RuntimeError):
+            await adapter.open_checkout()
+        assert all(v == 0 for v in (await _clicks(adapter)).values())
+
+    _run(jd_base, body)
+
+
+# --------------------------------------------------------------------------
+# AC4.14: add_to_cart(quantity>1)
+# --------------------------------------------------------------------------
+
+
+def test_ac414_add_to_cart_quantity_navigates_to_cart_and_sets_sku_row(jd_base: str):
+    async def body(adapter: JDAdapter):
+        await adapter.goto(f"{jd_base}/product.html")
+        await adapter.add_to_cart(quantity=2)
+        assert adapter.page.url == f"{jd_base}/cart_single.html"
+        # sessionStorage-backed counters survive the same-origin navigation.
+        assert await _clicks(adapter) == {"InitCartUrl": 1}
+        values = await _inputs(adapter)
+        assert values["qty-B"] == "2"
+        assert values["key"] == ""
+
+    _run(jd_base, body)
+
+
+def test_ac414_add_to_cart_quantity_without_sku_fails_before_click(jd_base: str):
+    async def body(adapter: JDAdapter):
+        await adapter.goto(f"{jd_base}/product_nosku.html")
+        url_before = adapter.page.url
+        with pytest.raises(RuntimeError):
+            await adapter.add_to_cart(quantity=2)
+        assert all(v == 0 for v in (await _clicks(adapter)).values())
+        assert adapter.page.url == url_before
+
+    _run(jd_base, body)
+
+
+def test_ac414_add_to_cart_quantity_takes_sku_from_item_url(jd_base: str):
+    async def body(adapter: JDAdapter):
+        adapter.CART_URL = f"{jd_base}/cart_sku_url.html"
+        # item.jd.com is a different origin from the cart fixture, so the
+        # click is recorded on the Python side through an exposed function.
+        html = (FIXTURE_DIR / "product_nosku.html").read_text(encoding="utf-8")
+        html = html.replace(
+            "</body>",
+            "<script>document.addEventListener('click', function (e) {"
+            " if (window.__rec) { window.__rec(e.target.id); } }, true);"
+            "</script></body>",
+        )
+        recorded: list = []
+        await adapter.page.expose_function("__rec", lambda ident: recorded.append(ident))
+
+        async def _fulfill(route: Any) -> None:
+            await route.fulfill(status=200, content_type="text/html; charset=utf-8", body=html)
+
+        await adapter.page.route("https://item.jd.com/**", _fulfill)
+        await adapter.goto("https://item.jd.com/100001.html")
+        await adapter.add_to_cart(quantity=3)
+        assert adapter.page.url == f"{jd_base}/cart_sku_url.html"
+        assert (await _inputs(adapter))["qty-100001"] == "3"
+        assert recorded == ["add-main"]
+
+    _run(jd_base, body)
+
+
+# --------------------------------------------------------------------------
+# Boundaries
+# --------------------------------------------------------------------------
+
+
+def test_boundary_single_row_cart_set_quantity_without_sku(jd_base: str):
+    async def body(adapter: JDAdapter):
+        await adapter.goto(f"{jd_base}/cart_single.html")
+        await adapter.set_cart_quantity(3)
+        values = await _inputs(adapter)
+        assert values["qty-B"] == "3"
+        assert values["key"] == ""
+
+    _run(jd_base, body)
+
+
+def test_boundary_single_row_cart_remove_without_sku(jd_base: str):
+    async def body(adapter: JDAdapter):
+        await adapter.goto(f"{jd_base}/cart_single.html")
+        await adapter.remove_from_cart()
+        assert await _clicks(adapter) == {"del-B": 1}
+
+    _run(jd_base, body)
+
+
+def test_boundary_unknown_sku_fails_zero_action(jd_base: str):
+    async def body(adapter: JDAdapter):
+        await adapter.goto(f"{jd_base}/cart.html")
+        before = await _inputs(adapter)
+        with pytest.raises(RuntimeError):
+            await adapter.set_cart_quantity(2, sku="Z")
+        with pytest.raises(RuntimeError):
+            await adapter.remove_from_cart(sku="Z")
+        assert await _inputs(adapter) == before
+        assert all(v == 0 for v in (await _clicks(adapter)).values())
+
+    _run(jd_base, body)
+
+
+def test_boundary_recommendation_sku_is_not_a_cart_row(jd_base: str):
+    async def body(adapter: JDAdapter):
+        await adapter.goto(f"{jd_base}/cart.html")
+        before = await _inputs(adapter)
+        with pytest.raises(RuntimeError):
+            await adapter.set_cart_quantity(5, sku="R")
+        with pytest.raises(RuntimeError):
+            await adapter.remove_from_cart(sku="R")
+        assert (await _inputs(adapter))["qty-R"] == "1"
+        assert await _inputs(adapter) == before
+        assert all(v == 0 for v in (await _clicks(adapter)).values())
+
+    _run(jd_base, body)
+
+
+def test_boundary_add_to_cart_quantity_one_does_not_open_cart(jd_base: str):
+    async def body(adapter: JDAdapter):
+        await adapter.goto(f"{jd_base}/product.html")
+        url_before = adapter.page.url
+        await adapter.add_to_cart(quantity=1)
+        assert adapter.page.url == url_before
+        assert await _clicks(adapter) == {"InitCartUrl": 1}
+
+    _run(jd_base, body)
+
+
+def test_boundary_submit_order_still_permission_error():
+    async def go():
+        adapter = JDAdapter(
+            mode="ephemeral",
+            headless=True,
+            min_action_interval=0,
+            allow_submit=False,
+        )
+        with pytest.raises(PermissionError):
+            await adapter.submit_order()
+
+    asyncio.run(go())

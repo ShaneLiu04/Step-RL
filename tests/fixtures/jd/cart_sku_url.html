@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>我的购物车-京东(fixture numeric sku)</title>
+<script>
+window.__clicks = JSON.parse(sessionStorage.getItem('__clicks') || '{}');
+function __save() { sessionStorage.setItem('__clicks', JSON.stringify(window.__clicks)); }
+</script>
+</head>
+<body>
+<div id="top-search">
+  <input id="key" type="text" value="" placeholder="搜索商品">
+</div>
+<div id="cart-list">
+  <div class="item-item" data-sku="100001">
+    <span class="p-name">商品100001</span>
+    <input id="qty-100001" class="itxt" type="text" value="1">
+    <a href="#" id="del-100001" onclick="window.__clicks['del-100001']=(window.__clicks['del-100001']||0)+1;__save();return false">删除</a>
+  </div>
+</div>
+</body>
+</html>

@@ -21,7 +21,7 @@ from .base import (
     Verification,
 )
 from .evidence import EvidenceWriter
-from .session import BrowserSession
+from .session import DEFAULT_CDP_ENDPOINT, BrowserSession
 
 AMOUNT_RE = re.compile(r"(?:¥|￥|\$|€|£)\s*([0-9]+(?:[.,][0-9]+)?)")
 BLOCK_WORDS = (
@@ -77,9 +77,13 @@ class RemoteReadOnlyAdapter(BrowserSession):
         login_hosts: tuple[str, ...] = (),
         item_hosts: tuple[str, ...] = (),
         evidence: Optional[EvidenceWriter] = None,
-        headless: bool = True,
+        headless: Optional[bool] = None,
         min_action_interval: float = 5.0,
         max_pages: int = 20,
+        mode: str = "ephemeral",
+        profile_dir: Optional[str] = None,
+        cdp_endpoint: str = DEFAULT_CDP_ENDPOINT,
+        allow_cdp: Optional[bool] = None,
     ) -> None:
         super().__init__(
             site_name=site_name,
@@ -87,6 +91,10 @@ class RemoteReadOnlyAdapter(BrowserSession):
             headless=headless,
             min_action_interval=min_action_interval,
             max_pages=max_pages,
+            mode=mode,
+            profile_dir=profile_dir,
+            cdp_endpoint=cdp_endpoint,
+            allow_cdp=allow_cdp,
         )
         self.search_template = search_template
         self.login_hosts = login_hosts

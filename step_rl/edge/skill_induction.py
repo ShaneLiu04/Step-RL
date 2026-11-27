@@ -15,8 +15,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional
 
+from .catalog_registry import lookup
 from .planner import CatalogItem
-from .site import PRODUCTS
 from .tasks import TaskSpec
 
 
@@ -197,10 +197,17 @@ def induce_batch_template(
 
     if len(task.targets) < 2:
         return None
-    target_names = [
-        (PRODUCTS[pid].name if pid in PRODUCTS else pid) for pid in task.targets
-    ]
-    name_map = {item.name: "{product}" for item in catalog if item.name}
+    explicit = {item.pid: item.name for item in catalog if item.name}
+    name_map = {name: "{product}" for name in explicit.values()}
+    target_names = []
+    for pid in task.targets:
+        name = explicit.get(pid)
+        if name is None:
+            entry = lookup(pid)
+            name = entry.name if entry else pid
+            if entry:
+                name_map[name] = "{product}"
+        target_names.append(name)
     target_qtys = {str(qty) for qty in task.targets.values() if qty}
 
     prefix_records: List[RecordedStep] = []

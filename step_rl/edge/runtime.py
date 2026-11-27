@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
+from .backend import SiteBackend, resolve_backend
 from .browser import BrowserEnv
+from .catalog_registry import scoped_catalog
 from .hierarchical import run_hierarchy
-from .planner import fetch_catalog, fetch_promos, plan_instruction
+from .planner import CatalogItem, PromoInfo, plan_instruction
 from .rollout import StepRecord
 from .skill_induction import TrajectoryRecorder, induce_skill
 from .skill_library import (
@@ -49,7 +51,7 @@ def _transform_targets(
     return targets, ""
 
 
-async def _rollback_cart(env, changed, original, obs):
+async def _rollback_cart(env, backend: SiteBackend, changed, original, obs):
     compensated = 0
     for done_pid, original_qty in changed:
         compensation = await run_skill(
@@ -58,7 +60,7 @@ async def _rollback_cart(env, changed, original, obs):
             initial_obs=obs,
         )
         obs = compensation.observation or await env.observe()
-        restored = await env.get_state()
+        restored = await backend.state()
         compensated += int(
             compensation.success
             and int((restored.get("cart") or {}).get(done_pid, 0)) == original_qty
@@ -66,10 +68,24 @@ async def _rollback_cart(env, changed, original, obs):
     return compensated, obs
 
 
-async def run_cart_transform(env: BrowserEnv, spec: TaskSpec) -> Dict[str, Any]:
+async def run_cart_transform(
+    env: BrowserEnv, spec: TaskSpec, *, backend: Optional[SiteBackend] = None
+) -> Dict[str, Any]:
     """AR027: execute a cart-wide update as a real compensating transaction."""
 
-    before = await env.get_state()
+    site = resolve_backend(env, backend)
+    catalog = site.catalog()
+    with scoped_catalog(catalog):
+        return await _cart_transform(env, spec, site, catalog)
+
+
+async def _cart_transform(
+    env: BrowserEnv,
+    spec: TaskSpec,
+    backend: SiteBackend,
+    catalog: List[CatalogItem],
+) -> Dict[str, Any]:
+    before = await backend.state()
     original = {pid: int(qty) for pid, qty in (before.get("cart") or {}).items()}
     targets = dict(spec.targets)
     obs = await env.observe()
@@ -85,7 +101,7 @@ async def run_cart_transform(env: BrowserEnv, spec: TaskSpec) -> Dict[str, Any]:
         )
         actions.extend(result.actions)
         obs = result.observation or await env.observe()
-        current_state = await env.get_state()
+        current_state = await backend.state()
         verified = (
             result.success
             and int((current_state.get("cart") or {}).get(pid, 0)) == target
@@ -94,7 +110,9 @@ async def run_cart_transform(env: BrowserEnv, spec: TaskSpec) -> Dict[str, Any]:
             error = result.error or (
                 f"verifier-confirmed mismatch: {pid} target={target}"
             )
-            compensated, obs = await _rollback_cart(env, changed, original, obs)
+            compensated, obs = await _rollback_cart(
+                env, backend, changed, original, obs
+            )
             return {
                 "success": False,
                 "spec": targets,
@@ -125,12 +143,14 @@ async def run_cart_transform(env: BrowserEnv, spec: TaskSpec) -> Dict[str, Any]:
         )
         actions.extend(checkout.actions)
         obs = checkout.observation or await env.observe()
-        state = await env.get_state()
-        progress = compute_progress(state, env.page_url_path, spec)
+        state = await backend.state()
+        progress = compute_progress(state, env.page_url_path, spec, catalog=catalog)
         if not checkout.success or not progress.success:
             if state.get("order"):
-                await env.cancel_order(state["order"]["id"])
-            compensated, obs = await _rollback_cart(env, changed, original, obs)
+                await backend.cancel_order(state["order"]["id"])
+            compensated, obs = await _rollback_cart(
+                env, backend, changed, original, obs
+            )
             return {
                 "success": False,
                 "spec": targets,
@@ -153,8 +173,8 @@ async def run_cart_transform(env: BrowserEnv, spec: TaskSpec) -> Dict[str, Any]:
                 "compensated": compensated,
             }
 
-    state = await env.get_state()
-    progress = compute_progress(state, env.page_url_path, spec)
+    state = await backend.state()
+    progress = compute_progress(state, env.page_url_path, spec, catalog=catalog)
     return {
         "success": progress.success,
         "spec": targets,
@@ -207,11 +227,55 @@ async def run_task(
     enable_compound: bool = True,
     enable_self_healing: bool = True,
     learning_path: str = "",
+    backend: Optional[SiteBackend] = None,
 ) -> Dict[str, Any]:
-    """Execute one natural-language task with the full composed runtime."""
+    """Execute one natural-language task with the full composed runtime.
 
-    catalog = fetch_catalog(env.server.base_url)
-    promos = fetch_promos(env.server.base_url)
+    ``backend`` defaults to the local shop behind ``env.server``.  Its catalog
+    is visible to every nested planner / verifier lookup for the whole run.
+    """
+
+    site = resolve_backend(env, backend)
+    catalog = site.catalog()
+    promos = site.promos()
+    with scoped_catalog(catalog):
+        return await _run_task(
+            env,
+            instruction,
+            model,
+            tokenizer,
+            site,
+            catalog,
+            promos,
+            max_attempts=max_attempts,
+            semantic=semantic,
+            max_steps_per_subtask=max_steps_per_subtask,
+            skill_retries=skill_retries,
+            enable_cart_transform=enable_cart_transform,
+            enable_compound=enable_compound,
+            enable_self_healing=enable_self_healing,
+            learning_path=learning_path,
+        )
+
+
+async def _run_task(
+    env: BrowserEnv,
+    instruction: str,
+    model,
+    tokenizer,
+    backend: SiteBackend,
+    catalog: List[CatalogItem],
+    promos: List[PromoInfo],
+    *,
+    max_attempts: int,
+    semantic: bool,
+    max_steps_per_subtask: int,
+    skill_retries: int,
+    enable_cart_transform: bool,
+    enable_compound: bool,
+    enable_self_healing: bool,
+    learning_path: str,
+) -> Dict[str, Any]:
     spec = plan_instruction(
         instruction,
         catalog,
@@ -231,7 +295,7 @@ async def run_task(
         }
 
     if spec.cart_transform:
-        current = await env.get_state()
+        current = await backend.state()
         targets, error = _transform_targets(
             current.get("cart") or {}, spec.cart_transform
         )
@@ -265,7 +329,7 @@ async def run_task(
                     "preflight": True,
                 }
         spec = replace(spec, targets=targets)
-        return await run_cart_transform(env, spec)
+        return await _cart_transform(env, spec, backend, catalog)
 
     retries_used = 0
     for attempt in range(1, max_attempts + 1):
@@ -301,7 +365,7 @@ async def run_task(
             attempts[-1]["mode"] = "retry"
             continue
 
-        refreshed = fetch_catalog(env.server.base_url)
+        refreshed = backend.catalog()
         new_spec = plan_instruction(
             instruction,
             refreshed,
@@ -386,10 +450,38 @@ async def run_order_sequence(
     semantic: bool = True,
     max_steps_per_subtask: int = 12,
     compensate: bool = False,
+    backend: Optional[SiteBackend] = None,
 ) -> Dict[str, Any]:
     """Execute an ordered list of independent orders."""
 
-    compensate = compensate or task.compensate_on_failure
+    site = resolve_backend(env, backend)
+    catalog = site.catalog()
+    with scoped_catalog(catalog):
+        return await _order_sequence(
+            env,
+            task,
+            model,
+            tokenizer,
+            site,
+            catalog,
+            semantic=semantic,
+            max_steps_per_subtask=max_steps_per_subtask,
+            compensate=compensate or task.compensate_on_failure,
+        )
+
+
+async def _order_sequence(
+    env: BrowserEnv,
+    task: TaskSpec,
+    model,
+    tokenizer,
+    backend: SiteBackend,
+    catalog: List[CatalogItem],
+    *,
+    semantic: bool,
+    max_steps_per_subtask: int,
+    compensate: bool,
+) -> Dict[str, Any]:
     attempts = []
     placed: List[str] = []
     for index, targets in enumerate(task.order_sequence):
@@ -401,7 +493,7 @@ async def run_order_sequence(
             targets=dict(targets),
             require_checkout=True,
         )
-        before = await env.get_state()
+        before = await backend.state()
         before_ids = {order["id"] for order in before.get("orders", [])}
         rollout = await run_skill_hierarchy(
             env,
@@ -422,7 +514,7 @@ async def run_order_sequence(
             }
         )
         if rollout.success:
-            after = await env.get_state()
+            after = await backend.state()
             placed.extend(
                 order["id"]
                 for order in after.get("orders", [])
@@ -432,10 +524,10 @@ async def run_order_sequence(
 
         if compensate:
             for order_id in placed:
-                await env.cancel_order(order_id)
+                await backend.cancel_order(order_id)
         break
-    state = await env.get_state()
-    progress = compute_progress(state, env.page_url_path, task)
+    state = await backend.state()
+    progress = compute_progress(state, env.page_url_path, task, catalog=catalog)
     return {
         "success": progress.success,
         "orders": state.get("orders", []),

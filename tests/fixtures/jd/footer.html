@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>京东首页(fixture footer)</title>
+<script>
+window.__clicks = JSON.parse(sessionStorage.getItem('__clicks') || '{}');
+function __save() { sessionStorage.setItem('__clicks', JSON.stringify(window.__clicks)); }
+</script>
+</head>
+<body>
+<h2>常见问题</h2>
+<p>提交订单后请在30分钟内完成支付，立即购买请联系客服。</p>
+<button id="help" onclick="window.__clicks['help']=(window.__clicks['help']||0)+1;__save();return false">联系客服</button>
+<div id="footer">
+  <a href="#" id="footer-pay" onclick="window.__clicks['footer-pay']=(window.__clicks['footer-pay']||0)+1;__save();return false">京东支付</a>
+  <a href="#" id="footer-about" onclick="window.__clicks['footer-about']=(window.__clicks['footer-about']||0)+1;__save();return false">关于我们</a>
+</div>
+</body>
+</html>

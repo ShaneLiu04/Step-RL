@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>商品详情-京东(fixture dangerous value)</title>
+<script>
+window.__clicks = JSON.parse(sessionStorage.getItem('__clicks') || '{}');
+function __save() { sessionStorage.setItem('__clicks', JSON.stringify(window.__clicks)); }
+</script>
+</head>
+<body>
+<input id="buy-now" type="button" value="立即购买" onclick="window.__clicks['buy-now']=(window.__clicks['buy-now']||0)+1;__save();return false">
+<a href="#" id="safe" onclick="window.__clicks['safe']=(window.__clicks['safe']||0)+1;__save();return false">收藏商品</a>
+</body>
+</html>

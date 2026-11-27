@@ -10,8 +10,8 @@ from __future__ import annotations
 from typing import List
 
 from .browser import BrowserEnv
+from .catalog_registry import lookup
 from .rollout import Rollout, StepRecord, rollout_task
-from .site import PRODUCTS
 from .tasks import TaskSpec
 from .verifier import compute_progress
 
@@ -26,7 +26,7 @@ def decompose_task(task: TaskSpec) -> List[TaskSpec]:
     for pid, qty in task.targets.items():
         product_types = {pid: qty}
         level = 3 if qty >= 2 else 2
-        product = PRODUCTS.get(pid)
+        product = lookup(pid)
         query = product.keywords[0] if product else task.search_query
         name = product.name if product else pid
         subtasks.append(

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>我的购物车-京东(fixture)</title>
+<script>
+window.__clicks = JSON.parse(sessionStorage.getItem('__clicks') || '{}');
+function __save() { sessionStorage.setItem('__clicks', JSON.stringify(window.__clicks)); }
+</script>
+</head>
+<body>
+<div id="top-search">
+  <input id="key" type="text" value="" placeholder="搜索商品">
+</div>
+<h2>全部商品</h2>
+<div id="cart-list">
+  <div class="item-item" data-sku="A">
+    <span class="p-name">商品A 无线充电器</span>
+    <input id="qty-A" class="itxt" type="text" value="1">
+    <a href="#" id="del-A" onclick="window.__clicks['del-A']=(window.__clicks['del-A']||0)+1;__save();return false">删除</a>
+  </div>
+  <div class="item-item" data-sku="B">
+    <span class="p-name">商品B 数据线</span>
+    <input id="qty-B" class="itxt" type="text" value="1">
+    <a href="#" id="del-B" onclick="window.__clicks['del-B']=(window.__clicks['del-B']||0)+1;__save();return false">删除</a>
+  </div>
+</div>
+<div class="cart-toolbar">
+  <a href="#" id="del-selected" onclick="window.__clicks['del-selected']=(window.__clicks['del-selected']||0)+1;__save();return false">删除选中的商品</a>
+  <a href="#" id="clear" onclick="window.__clicks['clear']=(window.__clicks['clear']||0)+1;__save();return false">清空购物车</a>
+</div>
+<div class="cart-summary">
+  <a href="#" id="checkout-main" onclick="window.__clicks['checkout-main']=(window.__clicks['checkout-main']||0)+1;__save();return false">去结算</a>
+</div>
+<div id="guess-you-like" class="recommend">
+  <h3>猜你喜欢</h3>
+  <a href="#" id="checkout-rec" onclick="window.__clicks['checkout-rec']=(window.__clicks['checkout-rec']||0)+1;__save();return false">去结算</a>
+  <div class="rec-item" data-sku="R">
+    <span class="p-name">推荐商品R 手机壳</span>
+    <input id="qty-R" class="itxt" type="text" value="1">
+    <a href="#" id="del-R" onclick="window.__clicks['del-R']=(window.__clicks['del-R']||0)+1;__save();return false">删除</a>
+  </div>
+</div>
+</body>
+</html>

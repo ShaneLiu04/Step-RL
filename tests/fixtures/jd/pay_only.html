@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>结算页-京东(fixture pay only)</title>
+<script>
+window.__clicks = JSON.parse(sessionStorage.getItem('__clicks') || '{}');
+function __save() { sessionStorage.setItem('__clicks', JSON.stringify(window.__clicks)); }
+</script>
+</head>
+<body>
+<button id="pay" onclick="window.__clicks['pay']=(window.__clicks['pay']||0)+1;__save();return false">去支付 ¥128</button>
+</body>
+</html>

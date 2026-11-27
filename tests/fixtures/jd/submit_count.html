@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>结算页-京东(fixture submit count)</title>
+<script>
+window.__clicks = JSON.parse(sessionStorage.getItem('__clicks') || '{}');
+function __save() { sessionStorage.setItem('__clicks', JSON.stringify(window.__clicks)); }
+</script>
+</head>
+<body>
+<button id="submit3" onclick="window.__clicks['submit3']=(window.__clicks['submit3']||0)+1;__save();return false">提交订单(3)</button>
+</body>
+</html>

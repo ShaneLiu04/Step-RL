@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>结算页-京东(fixture no total)</title>
+<script>
+window.__clicks = JSON.parse(sessionStorage.getItem('__clicks') || '{}');
+function __save() { sessionStorage.setItem('__clicks', JSON.stringify(window.__clicks)); }
+</script>
+</head>
+<body>
+<h2>填写并核对订单信息</h2>
+<div class="recommend-top">
+  <span>热销推荐</span> <span class="rec-price">¥9999</span>
+</div>
+<div class="goods-price">商品金额 ¥128.00</div>
+<a href="#" id="back" onclick="window.__clicks['back']=(window.__clicks['back']||0)+1;__save();return false">返回购物车</a>
+</body>
+</html>

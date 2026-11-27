@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>revision(fixture)</title>
+<script>
+window.__clicks = JSON.parse(sessionStorage.getItem('__clicks') || '{}');
+function __save() { sessionStorage.setItem('__clicks', JSON.stringify(window.__clicks)); }
+window.addBtn = function () {
+  var b = document.createElement('button');
+  b.id = 'added';
+  b.textContent = '新增按钮';
+  b.onclick = function () {
+    window.__clicks['added'] = (window.__clicks['added'] || 0) + 1;
+    __save();
+    return false;
+  };
+  document.getElementById('box').appendChild(b);
+};
+</script>
+</head>
+<body>
+<div id="box">
+  <button id="first" onclick="window.__clicks['first']=(window.__clicks['first']||0)+1;__save();return false">第一个按钮</button>
+</div>
+</body>
+</html>

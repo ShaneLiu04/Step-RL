@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>商品详情-京东(fixture dup)</title>
+<script>
+window.__clicks = JSON.parse(sessionStorage.getItem('__clicks') || '{}');
+function __save() { sessionStorage.setItem('__clicks', JSON.stringify(window.__clicks)); }
+</script>
+</head>
+<body>
+<h1>商品B 数据线</h1>
+<div class="summary-price">京东价 ¥128.00</div>
+<div id="choose-btns" data-sku="B">
+  <a href="#" id="add-1" class="btn-addcart" onclick="window.__clicks['add-1']=(window.__clicks['add-1']||0)+1;__save();return false">加入购物车</a>
+  <a href="#" id="add-2" class="btn-addcart" onclick="window.__clicks['add-2']=(window.__clicks['add-2']||0)+1;__save();return false">加入购物车</a>
+</div>
+</body>
+</html>

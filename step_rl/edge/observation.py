@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, List
 
-from .site import PRODUCTS
+from .catalog_registry import lookup
 from .tasks import TaskSpec
 
 DECOYS = ("排序", "筛选", "收藏", "返回", "继续购物")
@@ -24,7 +24,7 @@ def _missing_keywords(task: TaskSpec, missing: List[str]) -> Dict[str, tuple[str
         keywords["search_done"].extend(["搜索", "查找", "查一查"])
     if "product_viewed" in keywords or "cart_contains" in keywords:
         for pid in task.targets:
-            product = PRODUCTS.get(pid)
+            product = lookup(pid)
             if product:
                 keywords.setdefault("product_viewed", []).append(product.name)
                 keywords.setdefault("cart_contains", []).extend(product.keywords)
@@ -52,7 +52,7 @@ def _score(element: Dict[str, Any], task: TaskSpec, missing: List[str]) -> float
         if any(keyword.lower() in text for keyword in keywords):
             score += 3.0
     for pid in task.targets:
-        product = PRODUCTS.get(pid)
+        product = lookup(pid)
         if product and (
             product.name.lower() in text
             or any(keyword.lower() in text for keyword in product.keywords)

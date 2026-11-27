@@ -105,8 +105,23 @@ class HybridSystem:
             await env.close()
             server.stop()
 
-    async def run_remote(self, site: str, query: str) -> Dict[str, Any]:
-        adapter = create_adapter(site, headless=True)
+    async def run_remote(
+        self,
+        site: str,
+        query: str,
+        *,
+        mode: str = "persistent",
+        cdp_endpoint: Optional[str] = None,
+        profile_dir: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Real sites default to a headed persistent profile (AR035)."""
+
+        options: Dict[str, Any] = {"mode": mode, "headless": mode == "ephemeral"}
+        if cdp_endpoint is not None:
+            options["cdp_endpoint"] = cdp_endpoint
+        if profile_dir is not None:
+            options["profile_dir"] = profile_dir
+        adapter = create_adapter(site, **options)
         started = time.time()
         payload = {"site": site, "query": query, "ok": False}
         try:

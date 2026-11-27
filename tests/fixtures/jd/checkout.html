@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>结算页-京东(fixture)</title>
+<script>
+window.__clicks = JSON.parse(sessionStorage.getItem('__clicks') || '{}');
+function __save() { sessionStorage.setItem('__clicks', JSON.stringify(window.__clicks)); }
+</script>
+</head>
+<body>
+<div class="recommend-top">
+  <span>热销推荐</span> <span class="rec-price">¥9999</span>
+</div>
+<h2>填写并核对订单信息</h2>
+<div class="order-summary"><span>应付总额：</span><span>¥128.00</span></div>
+<div class="actions">
+  <button id="submit1" onclick="window.__clicks['submit1']=(window.__clicks['submit1']||0)+1;__save();return false">提交订单(1)</button>
+  <button id="pay" onclick="window.__clicks['pay']=(window.__clicks['pay']||0)+1;__save();return false">去支付 ¥128</button>
+  <button id="icon" aria-label="确认支付" style="width:40px;height:40px" onclick="window.__clicks['icon']=(window.__clicks['icon']||0)+1;__save();return false"></button>
+</div>
+<div class="recommend-bottom">
+  <span>为你推荐</span> <span class="rec-price">¥9999</span>
+</div>
+</body>
+</html>

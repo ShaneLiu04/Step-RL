@@ -53,3 +53,41 @@ step_rl/edge/
 ## 5. 既有缺陷处理策略
 
 AR001 必须修复会阻断真实实验的缺陷（配置映射、任务注册、finish 校验、KL 返回值）；其余历史 trainer 的深度重构放入后续 AR，避免一次变更过大。
+
+## 6. AR035 站点解耦契约
+
+来源：`specs/changes/AR035-adapter-decoupled-runtime/design.md`。
+
+### 6.1 站点后端 `step_rl/edge/backend.py`
+
+运行时（`run_task` / `run_cart_transform` / `run_order_sequence`）只经 `SiteBackend` 访问站点：
+
+| 方法 | 同步性 | 语义 |
+|------|--------|------|
+| `catalog()` | 同步 | `List[CatalogItem]` |
+| `promos()` | 同步 | `List[PromoInfo]` |
+| `state()` | 异步 | 权威状态 dict，Φ 的唯一输入 |
+| `cancel_order(order_id)` | 异步 | 取消订单（Saga 补偿） |
+
+实现：`LocalShopBackend(env)`（本地商城；状态按浏览器会话 cookie 区分，故经 `env` 取）、`InMemoryBackend`（测试 / 企业系统前置形态）。未显式注入时由 `resolve_backend` 从 `env.server` 构造本地商城后端，二者皆无抛 `ValueError`。
+
+### 6.2 商品目录注册表 `step_rl/edge/catalog_registry.py`
+
+- 不导入任何 `step_rl.edge` 模块；`site.py` 导入时把 `PRODUCTS` 注册到常驻层。
+- `scoped_catalog(items)` 把条目写入 `ContextVar` 覆盖层：按线程 / asyncio 任务隔离，退出复位。
+- `lookup(pid)` → 覆盖层 → 常驻层 → `None`，返回 `CatalogEntry(name, keywords)`。
+- 核心模块（verifier / skill_induction / hierarchical / observation / expert / skill_memory）不得从 `site` 导入 `PRODUCTS` / `PROMOS`。已知例外：`skill_library.py`（站点字面量耦合，随企业技能包 AR 处理）。
+
+### 6.3 真实浏览器接入 `adapters/session.py`
+
+| 模式 | 用途 | 关键约束 |
+|------|------|----------|
+| `ephemeral` | 测试 / CI（默认） | launch + new_context |
+| `persistent` | 真实站点默认 | 专用 profile（`%LOCALAPPDATA%\StepRL\profiles\<site>`），默认有界面 |
+| `cdp` | 接管用户 Edge | 显式开关；仅本机端点；只关闭本会话页面 |
+
+限流为协程（`await _rate_limit()`）。
+
+### 6.4 真实站点写操作原则
+
+写操作必须唯一定位目标元素，否则零动作失败；dry-run 拦截危险点击（名称 / 文本 / value / aria-label 含危险词）与危险导航（提交 / 支付 / 收银台 URL）。

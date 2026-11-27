@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>结算页-京东(fixture hidden submit)</title>
+<script>
+window.__clicks = JSON.parse(sessionStorage.getItem('__clicks') || '{}');
+function __save() { sessionStorage.setItem('__clicks', JSON.stringify(window.__clicks)); }
+</script>
+</head>
+<body>
+<h2>核对订单</h2>
+<button id="hidden-submit" style="display:none" onclick="window.__clicks['hidden-submit']=(window.__clicks['hidden-submit']||0)+1;__save();return false">提交订单</button>
+<button id="back" onclick="window.__clicks['back']=(window.__clicks['back']||0)+1;__save();return false">返回</button>
+</body>
+</html>

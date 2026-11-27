@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 from urllib.parse import urlparse
 
-from .site import PRODUCTS
+from .catalog_registry import lookup
 from .tasks import TaskSpec
 
 NAME = "林知远"
@@ -181,7 +181,7 @@ class SkillMemory:
             return None
         action = json.loads(json.dumps(record.action))
         params = action.setdefault("params", {})
-        product = PRODUCTS.get(pid)
+        product = lookup(pid)
         query = product.keywords[0] if product else task.search_query
         current = self._current_qty(pid, state)
         required = int(task.targets.get(pid, 1))

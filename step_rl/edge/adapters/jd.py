@@ -7,6 +7,7 @@ Real browser = system Edge via Playwright.  No submit/payment is implemented.
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import os
 import re
 from pathlib import Path
@@ -24,17 +25,148 @@ from .base import (
     Verification,
 )
 from .evidence import EvidenceWriter
-from .session import BrowserSession
+from .session import DEFAULT_CDP_ENDPOINT, BrowserSession
 
 SEARCH_URL = "https://search.jd.com/Search?keyword={query}&enc=utf-8"
 ITEM_RE = re.compile(r"item\.jd\.com/(\d+)")
 AMOUNT_RE = re.compile(r"[¥￥]\s*([0-9]+(?:\.[0-9]+)?)")
-ORDER_RE = re.compile(r"\b(\d{8,20})\b")
+ORDER_LABEL_RE = re.compile(r"订单号\s*[:：]?\s*(\d+)")
 DANGEROUS = ("提交订单", "立即购买", "去支付", "支付", "确认支付")
+SUBMIT_PREFIXES = ("提交订单", "立即购买", "去支付", "确认支付", "立即支付")
+SKU_ATTRS = ("data-sku", "data-skuid")
+PAY_HOSTS = ("pay.jd.com", "cashier.jd.com")
+_PICK = "[data-steprl-pick]"
+
+# Shared page-side helpers.  Recommendation / ad containers are matched on
+# id / class / aria-label; the English "ad" must be a whole token so that the
+# real add-to-cart button (class "btn-addcart") is not mistaken for an ad.
+_JD_HELPERS_JS = r"""
+const AD_RE = /(recommend|guess|sponsor|推荐|猜你喜欢|广告|赞助)|(^|[\s_-])ads?([\s_-]|$)/i;
+const CLICKABLE = 'button, a[href], [role=button], [role=link], input[type=submit], input[type=button]';
+const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+const nameOf = (el) => norm(el.getAttribute('aria-label') || el.innerText || el.value || '');
+const visible = (el) => {
+  const st = getComputedStyle(el);
+  if (st.display === 'none' || st.visibility === 'hidden') return false;
+  const r = el.getBoundingClientRect();
+  return r.width > 0 && r.height > 0;
+};
+const inAd = (el) => {
+  for (let n = el; n && n.nodeType === 1; n = n.parentElement) {
+    const tag = [n.id, typeof n.className === 'string' ? n.className : '',
+                 n.getAttribute('aria-label') || ''].join(' ');
+    if (AD_RE.test(tag)) return true;
+  }
+  return false;
+};
+"""
+
+_JD_LOCATE_JS = (
+    "(args) => {"
+    + _JD_HELPERS_JS
+    + r"""
+  const {kind, sku, skuAttrs} = args;
+  document.querySelectorAll('[data-steprl-pick]').forEach(e => e.removeAttribute('data-steprl-pick'));
+  const skuOf = (el) => {
+    for (const a of skuAttrs) { if (el.hasAttribute(a)) return el.getAttribute(a); }
+    return null;
+  };
+  const hasSku = (el) => skuOf(el) !== null;
+  const rows = () => [...document.querySelectorAll(skuAttrs.map(a => '[' + a + ']').join(','))]
+    .filter(el => !inAd(el) && visible(el))
+    .filter(el => { for (let p = el.parentElement; p; p = p.parentElement) { if (hasSku(p)) return false; } return true; });
+  const pick = (cands, extra) => {
+    if (cands.length === 1) cands[0].setAttribute('data-steprl-pick', '1');
+    return Object.assign({count: cands.length}, extra || {});
+  };
+  const clickables = (root) => [...root.querySelectorAll(CLICKABLE)].filter(visible);
+  if (kind === 'add' || kind === 'checkout') {
+    const cands = clickables(document).filter(el => !inAd(el)).filter(el => {
+      const n = nameOf(el);
+      return kind === 'add' ? n === '加入购物车' : n.startsWith('去结算');
+    });
+    let found = null;
+    if (cands.length === 1) {
+      for (let p = cands[0]; p && p.nodeType === 1; p = p.parentElement) {
+        if (hasSku(p)) { found = skuOf(p); break; }
+      }
+    }
+    return pick(cands, {sku: found});
+  }
+  const all = rows();
+  let target;
+  if (sku === null || sku === undefined) {
+    if (all.length !== 1) return {count: 0, reason: 'cart has ' + all.length + ' rows; pass sku'};
+    target = all[0];
+  } else {
+    const matched = all.filter(el => skuOf(el) === String(sku));
+    if (matched.length !== 1) return {count: 0, reason: 'sku ' + sku + ' matched ' + matched.length + ' cart rows'};
+    target = matched[0];
+  }
+  if (kind === 'qty') {
+    const inputs = [...target.querySelectorAll('input')].filter(visible)
+      .filter(el => ['', 'text', 'number', 'tel'].includes((el.getAttribute('type') || '').toLowerCase()));
+    return pick(inputs, {reason: 'quantity inputs in row: ' + inputs.length});
+  }
+  const dels = clickables(target).filter(el => {
+    const n = nameOf(el);
+    return /删除|移除/.test(n) && !/选中|清空|批量/.test(n);
+  });
+  return pick(dels, {reason: 'remove controls in row: ' + dels.length});
+}"""
+)
+
+_JD_SIGNALS_JS = (
+    "(prefixes) => {"
+    + _JD_HELPERS_JS
+    + r"""
+  const hasSubmit = [...document.querySelectorAll(CLICKABLE)].filter(visible).some(el => {
+    const n = nameOf(el);
+    return n === '支付' || prefixes.some(p => n.startsWith(p));
+  });
+  const LABEL = /应付总额|实付款/;
+  const regions = [];
+  for (const el of document.body.querySelectorAll('*')) {
+    if (!LABEL.test(el.textContent || '') || !visible(el)) continue;
+    if ([...el.children].some(c => LABEL.test(c.textContent || ''))) continue;
+    let text = el.innerText || '';
+    for (let s = el.nextElementSibling; s; s = s.nextElementSibling) text += ' ' + (s.innerText || '');
+    regions.push(text);
+  }
+  return {has_submit: hasSubmit, total_regions: regions};
+}"""
+)
 
 
 def jd_search_url(query: str) -> str:
     return SEARCH_URL.format(query=quote(query))
+
+
+def is_dangerous_url(url: str) -> bool:
+    """Submit / pay / cashier URLs that a dry-run must never open."""
+
+    parsed = urlparse(url or "")
+    host = (parsed.hostname or "").lower()
+    if host in PAY_HOSTS:
+        return True
+    path = parsed.path.lower()
+    return host == "trade.jd.com" and any(
+        word in path for word in ("submit", "pay", "cashier")
+    )
+
+
+def first_amount(text: str) -> Optional[float]:
+    match = AMOUNT_RE.search((text or "").replace(",", ""))
+    return float(match.group(1)) if match else None
+
+
+def _revision(url: str, elements: List[Element]) -> str:
+    """Content hash of the page: stable while the element table is unchanged."""
+
+    digest = hashlib.sha256(url.encode("utf-8"))
+    for element in elements:
+        digest.update(f"\n{element.role}|{element.name}|{element.value}".encode("utf-8"))
+    return digest.hexdigest()[:16]
 
 
 def is_checkout_url(url: str) -> bool:
@@ -54,6 +186,8 @@ def extract_amount(text: str) -> Optional[float]:
 class JDAdapter(BrowserSession):
     settle_seconds = 1.8
     name = "jd"
+    CART_URL = "https://cart.jd.com/cart.action"
+    ORDERS_URL = "https://order.jd.com/center/list.action"
     capabilities = AdapterCapabilities(
         read=True,
         cart=True,
@@ -69,11 +203,15 @@ class JDAdapter(BrowserSession):
         self,
         *,
         evidence: Optional[EvidenceWriter] = None,
-        headless: bool = False,
+        headless: Optional[bool] = False,
         min_action_interval: float = 5.0,
         max_pages: int = 20,
         max_amount: float = 200.0,
         allow_submit: bool = False,
+        mode: str = "ephemeral",
+        profile_dir: Optional[str] = None,
+        cdp_endpoint: str = DEFAULT_CDP_ENDPOINT,
+        allow_cdp: Optional[bool] = None,
     ) -> None:
         super().__init__(
             site_name="jd",
@@ -81,6 +219,10 @@ class JDAdapter(BrowserSession):
             headless=headless,
             min_action_interval=min_action_interval,
             max_pages=max_pages,
+            mode=mode,
+            profile_dir=profile_dir,
+            cdp_endpoint=cdp_endpoint,
+            allow_cdp=allow_cdp,
         )
         self.max_amount = max_amount
         self.allow_submit = allow_submit
@@ -191,11 +333,17 @@ class JDAdapter(BrowserSession):
             word in text
             for word in ("访问频繁", "无法搜索", "稍后再试", "安全验证", "验证码")
         )
+        page_signals = await self._page_signals()
+        amount = None
+        for region in page_signals.get("total_regions", []):
+            amount = first_amount(region)
+            if amount is not None:
+                break
         signals = {
             "login_required": page_type == "login" or "请登录" in text,
             "risk_control": risk_control,
-            "amount": extract_amount(text),
-            "has_submit": any(word in text for word in DANGEROUS),
+            "amount": amount,
+            "has_submit": bool(page_signals.get("has_submit")),
             "item_ids": ITEM_RE.findall(text),
         }
         return Observation(
@@ -204,8 +352,35 @@ class JDAdapter(BrowserSession):
             page_type=page_type,
             elements=elements,
             signals=signals,
-            revision=str(id(raw)),
+            revision=_revision(url, elements),
         )
+
+    async def _page_signals(self) -> Dict[str, Any]:
+        try:
+            data = await self.page.evaluate(_JD_SIGNALS_JS, list(SUBMIT_PREFIXES))
+        except Exception:
+            return {}
+        return data if isinstance(data, dict) else {}
+
+    async def _locate(self, kind: str, sku: Optional[str] = None) -> Dict[str, Any]:
+        """Mark the unique target with ``data-steprl-pick`` or report why not."""
+
+        result = await self.page.evaluate(
+            _JD_LOCATE_JS,
+            {"kind": kind, "sku": sku, "skuAttrs": list(SKU_ATTRS)},
+        )
+        result = result if isinstance(result, dict) else {"count": 0}
+        if int(result.get("count", 0)) != 1:
+            raise RuntimeError(
+                f"JD {kind}: target not unique ({result.get('count', 0)} candidates"
+                f"{'; ' + result['reason'] if result.get('reason') else ''}); no action taken"
+            )
+        return result
+
+    async def goto(self, url: str) -> None:
+        if not self.allow_submit and is_dangerous_url(url):
+            raise PermissionError(f"dry-run blocks submit/pay navigation: {url}")
+        await super().goto(url)
 
     async def execute(self, action: Action) -> ActionResult:
         page = self._require()
@@ -214,18 +389,25 @@ class JDAdapter(BrowserSession):
             locator = page.locator(f'[data-eid="{eid}"]')
             if await locator.count() != 1:
                 return ActionResult(False, f"element not found: {eid}")
-            try:
-                text = (await locator.inner_text())[:80]
-            except Exception:
-                text = ""
-            if any(word in text for word in DANGEROUS) and not self.allow_submit:
-                return ActionResult(False, "blocked dangerous action in dry-run")
-            self._rate_limit()
+            if not self.allow_submit:
+                try:
+                    texts = await locator.evaluate(
+                        "el => [el.getAttribute('aria-label') || '', el.innerText || '',"
+                        " el.value || '', el.getAttribute('title') || '']"
+                    )
+                except Exception:
+                    return ActionResult(False, "cannot inspect element; blocked in dry-run")
+                if any(word in str(t) for t in texts for word in DANGEROUS):
+                    return ActionResult(False, "blocked dangerous action in dry-run")
+            await self._rate_limit()
             await locator.click()
             await self._settle()
             return ActionResult(True)
         if action.name == "goto":
-            await self.goto(str(action.params.get("url", "")))
+            url = str(action.params.get("url", ""))
+            if not self.allow_submit and is_dangerous_url(url):
+                return ActionResult(False, "blocked dangerous navigation in dry-run")
+            await self.goto(url)
             return ActionResult(True)
         return ActionResult(False, f"unsupported action: {action.name}")
 
@@ -237,21 +419,31 @@ class JDAdapter(BrowserSession):
         return [str(text) for text in texts]
 
     async def add_to_cart(self, quantity: int = 1) -> Observation:
+        """Click the unique main-area 加入购物车; quantity>1 then edits that SKU's row."""
+
         page = self._require()
-        self._rate_limit()
-        locator = page.get_by_text(re.compile(r"加入购物车|加购"), exact=False)
-        if await locator.count() == 0:
-            raise RuntimeError(
-                "JD add-to-cart control not found (DOM changed or not logged in)"
-            )
-        await locator.first.click()
+        await self._rate_limit()
+        located = await self._locate("add")
+        sku = None
+        if quantity > 1:
+            sku = located.get("sku")
+            if not sku:
+                match = ITEM_RE.search(page.url)
+                sku = match.group(1) if match else None
+            if not sku:
+                raise RuntimeError(
+                    "JD add_to_cart(quantity>1): product SKU not found on page or URL; "
+                    "no action taken"
+                )
+        await page.locator(_PICK).click()
         await self._settle()
         if quantity > 1:
-            await self.set_cart_quantity(quantity)
+            await self.goto(self.CART_URL)
+            await self.set_cart_quantity(quantity, sku=str(sku))
         return await self.observe()
 
     async def read_cart(self) -> Dict[str, Any]:
-        await self.goto("https://cart.jd.com/cart.action")
+        await self.goto(self.CART_URL)
         obs = await self.observe()
         await self.capture("cart")
         return {
@@ -261,35 +453,36 @@ class JDAdapter(BrowserSession):
             "signals": obs.signals,
         }
 
-    async def set_cart_quantity(self, quantity: int) -> Observation:
+    async def set_cart_quantity(
+        self, quantity: int, sku: Optional[str] = None
+    ) -> Observation:
+        """Edit the quantity input inside the cart row of ``sku`` only."""
+
         page = self._require()
-        self._rate_limit()
-        inputs = page.locator("input[type=text], input[type=number]")
-        count = await inputs.count()
-        if count == 0:
-            raise RuntimeError("JD cart quantity input not found")
-        # JD cart uses item rows; first visible quantity input is the first item.
-        await inputs.first.fill(str(max(1, quantity)))
+        await self._rate_limit()
+        await self._locate("qty", sku)
+        target = page.locator(_PICK)
+        await target.fill(str(max(1, quantity)))
+        await target.dispatch_event("change")
+        await target.blur()
         await self._settle()
         return await self.observe()
 
-    async def remove_from_cart(self) -> Observation:
+    async def remove_from_cart(self, sku: Optional[str] = None) -> Observation:
+        """Click the delete control inside the cart row of ``sku`` only."""
+
         page = self._require()
-        self._rate_limit()
-        locator = page.get_by_text(re.compile(r"删除|移除"), exact=False)
-        if await locator.count() == 0:
-            raise RuntimeError("JD remove control not found")
-        await locator.first.click()
+        await self._rate_limit()
+        await self._locate("remove", sku)
+        await page.locator(_PICK).click()
         await self._settle()
         return await self.observe()
 
     async def open_checkout(self) -> Dict[str, Any]:
         page = self._require()
-        self._rate_limit()
-        locator = page.get_by_text(re.compile(r"去结算|结算"), exact=False)
-        if await locator.count() == 0:
-            raise RuntimeError("JD checkout control not found")
-        await locator.first.click()
+        await self._rate_limit()
+        await self._locate("checkout")
+        await page.locator(_PICK).click()
         await self._settle()
         obs = await self.observe()
         await self.capture("checkout")
@@ -302,13 +495,13 @@ class JDAdapter(BrowserSession):
         }
 
     async def read_orders(self) -> Dict[str, Any]:
-        await self.goto("https://order.jd.com/center/list.action")
+        await self.goto(self.ORDERS_URL)
         obs = await self.observe()
         await self.capture("orders")
         return {
             "url": obs.url,
             "text": self.current_text[:3000],
-            "order_ids": ORDER_RE.findall(self.current_text),
+            "order_ids": ORDER_LABEL_RE.findall(self.current_text),
         }
 
     async def order_status(self, order_id: str) -> Dict[str, Any]:

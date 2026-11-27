@@ -23,6 +23,11 @@ sys.path.insert(0, str(ROOT))
 
 from step_rl.edge.adapters.evidence import EvidenceWriter  # noqa: E402
 from step_rl.edge.adapters.jd import JDAdapter, jd_search_url  # noqa: E402
+from step_rl.edge.adapters.session import (  # noqa: E402
+    DEFAULT_CDP_ENDPOINT,
+    MODES,
+    default_profile_dir,
+)
 
 
 def default_storage_state() -> str:
@@ -42,6 +47,10 @@ async def run(args) -> dict:
         max_pages=args.max_pages,
         max_amount=args.max_amount,
         allow_submit=False,
+        mode=args.browser_mode,
+        profile_dir=args.profile_dir,
+        cdp_endpoint=args.cdp_endpoint,
+        allow_cdp=args.browser_mode == "cdp",
     )
     result = {
         "run_id": run_id,
@@ -51,6 +60,7 @@ async def run(args) -> dict:
         "search_url": jd_search_url(args.query),
         "steps": [],
         "manual_login": bool(args.manual_login),
+        "browser_mode": args.browser_mode,
         "evidence_dir": str(writer.root),
     }
     try:
@@ -103,7 +113,7 @@ async def run(args) -> dict:
             )
 
         if args.cart_quantity is not None:
-            obs = await adapter.set_cart_quantity(args.cart_quantity)
+            obs = await adapter.set_cart_quantity(args.cart_quantity, sku=args.sku)
             result["cart_after_quantity"] = await adapter.read_cart()
             result["steps"].append({"step": "cart_quantity", "url": obs.url})
             await adapter.capture("cart_quantity")
@@ -116,7 +126,7 @@ async def run(args) -> dict:
             )
 
         if args.remove_cart:
-            obs = await adapter.remove_from_cart()
+            obs = await adapter.remove_from_cart(sku=args.sku)
             result["cart_after_remove"] = await adapter.read_cart()
             result["steps"].append({"step": "cart_remove", "url": obs.url})
             await adapter.capture("cart_remove")
@@ -161,7 +171,24 @@ async def run(args) -> dict:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="AR029 JD dry-run (no submit/payment)")
+    parser = argparse.ArgumentParser(
+        description="AR029 JD dry-run (no submit/payment)",
+        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
+    )
+    parser.add_argument(
+        "--browser-mode",
+        default="persistent",
+        choices=list(MODES),
+        help="persistent = dedicated headed profile; cdp = attach to your Edge "
+        "started with --remote-debugging-port (explicit opt-in)",
+    )
+    parser.add_argument("--cdp-endpoint", default=DEFAULT_CDP_ENDPOINT)
+    parser.add_argument("--profile-dir", default=str(default_profile_dir("jd")))
+    parser.add_argument(
+        "--sku",
+        default=None,
+        help="cart row SKU for --cart-quantity / --remove-cart",
+    )
     parser.add_argument("--query", default="无线充电器")
     parser.add_argument("--product", default="")
     parser.add_argument("--pick-first", action="store_true")

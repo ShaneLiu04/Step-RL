@@ -7,10 +7,10 @@ authoritative session state returned by ``/api/state`` and the current URL.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Callable, Dict, List
+from typing import Any, Callable, Dict, Iterable, List, Optional
 from urllib.parse import parse_qs, urlparse
 
-from .site import PRODUCTS
+from .catalog_registry import lookup
 from .tasks import TaskSpec
 
 
@@ -47,11 +47,14 @@ def _path_is(target: str) -> Callable[[str], bool]:
     return check
 
 
-def _predicates(task: TaskSpec) -> Dict[str, Callable[[Dict, str], bool]]:
+def _predicates(
+    task: TaskSpec, catalog: Optional[Iterable[Any]] = None
+) -> Dict[str, Callable[[Dict, str], bool]]:
     target_ids = task.product_ids()
+    explicit = {item.pid: item for item in (catalog or ())}
     query_set = {_norm(task.search_query)}
     for pid in target_ids:
-        product = PRODUCTS.get(pid)
+        product = explicit.get(pid) or lookup(pid)
         if product:
             query_set.update(_norm(k) for k in product.keywords)
 
@@ -182,8 +185,15 @@ def _predicates(task: TaskSpec) -> Dict[str, Callable[[Dict, str], bool]]:
     }
 
 
-def compute_progress(state: Dict, url: str, task: TaskSpec) -> ProgressResult:
-    predicates = _predicates(task)
+def compute_progress(
+    state: Dict,
+    url: str,
+    task: TaskSpec,
+    catalog: Optional[Iterable[Any]] = None,
+) -> ProgressResult:
+    """``catalog`` (items with ``pid``/``keywords``) takes precedence over the registry."""
+
+    predicates = _predicates(task, catalog)
     names: List[str] = task.predicate_names()
     satisfied = tuple(name for name in names if predicates[name](state, url))
     missing = tuple(name for name in names if name not in satisfied)

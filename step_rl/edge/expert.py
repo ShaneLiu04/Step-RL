@@ -14,8 +14,8 @@ from typing import Any, Dict, List, Optional
 from urllib.parse import urlparse
 
 from .browser import BrowserEnv
+from .catalog_registry import lookup
 from .policy import build_prompt, render_action
-from .site import PRODUCTS
 from .tasks import SFT_TASKS, TaskSpec
 from .verifier import compute_progress
 
@@ -88,7 +88,8 @@ def expert_action(task: TaskSpec, obs: Dict[str, Any]) -> Dict[str, Any]:
             # Wrong product page, search again.
             return act("goto", {"url": "/"}, "回到首页重新搜索")
         if not any(pid in u for u in visited):
-            query = PRODUCTS[pid].keywords[0] if pid in PRODUCTS else task.search_query
+            product = lookup(pid)
+            query = product.keywords[0] if product else task.search_query
             # Search flow: if results are visible, open the product directly.
             if state.get("query") == query and _has(obs, f"#product-{pid}"):
                 return act("click", {"selector": f"#product-{pid}"}, "打开商品详情")

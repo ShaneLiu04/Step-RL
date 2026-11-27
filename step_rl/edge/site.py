@@ -17,6 +17,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Dict, List, Optional
 from urllib.parse import parse_qs, urlparse
 
+from .catalog_registry import register_catalog
+
 # ---------------------------------------------------------------------------
 # Catalog
 # ---------------------------------------------------------------------------
@@ -1144,3 +1146,6 @@ class LocalShopServer:
 
     def __exit__(self, *exc: object) -> None:
         self.stop()
+
+
+register_catalog(PRODUCTS.values())
