@@ -8,35 +8,165 @@
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%E2%80%933.12-3776AB.svg?logo=python&logoColor=white)](https://www.python.org/downloads/)
 [![Playwright](https://img.shields.io/badge/Playwright-Edge%20%7C%20Chromium-2EAD33.svg?logo=playwright&logoColor=white)](https://playwright.dev/)
 [![FastAPI](https://img.shields.io/badge/Studio-FastAPI%20%2B%20WebSocket-009688.svg?logo=fastapi&logoColor=white)](step_rl/console/)
+[![AR036](https://img.shields.io/badge/AR036-false%20success%2073%25%20%E2%86%92%200%25%20%C2%B7%20n%3D2700-22C55E.svg)](docs/results/AR036_report.md)
 [![Unified suite](https://img.shields.io/badge/Unified%20suite-30%2F30%20%C2%B7%200%20LLM-22C55E.svg)](#实测结果)
-[![Tests](https://img.shields.io/badge/pytest-527%20passed-22C55E.svg)](tests/)
+[![Tests](https://img.shields.io/badge/pytest-621%20passed-22C55E.svg)](tests/)
 [![License: PolyForm Strict 1.0.0](https://img.shields.io/badge/License-PolyForm%20Strict%201.0.0%20%C2%B7%20%E7%A6%81%E6%AD%A2%E5%95%86%E7%94%A8-d73a49.svg)](#许可证源码公开禁止商用禁止剽窃)
 
-**会编译自己的浏览器 Agent：先验证，再执行，最后 0 LLM 复用。**
+**让任何浏览器 Agent 的写操作，变成可验证、可回滚、可审计的事务。**
 
-[演示一览](#演示一览) · [核心价值](#核心价值一次-llm-成功永久-0-llm-复用) · [六个硬问题](#浏览器-agent-的六个硬问题) · [与 MCP 浏览器的区别](#与-playwright-mcp--browser-use-的区别) · [与 NeoAgent 的分工](#与-neoagent-的分工) · [接入你的系统](#接入你自己的系统sitebackend-契约) · [真实站点护栏](#真实站点浏览器模式与安全护栏) · [快速开始](#快速开始) · [实测结果](#实测结果) · [许可证](#许可证源码公开禁止商用禁止剽窃)
+[30 秒看懂](#30-秒看懂) · [问题](#问题浏览器-agent-看不见自己写坏了什么) · [证据](#证据2700-次真实浏览器试验) · [三个机制](#三个机制) · [五分钟接入](#五分钟接入) · [适用边界](#适用与不适用) · [与 browser-use / RPA 的关系](#与-browser-use--playwright-mcp--rpa-的关系) · [与 NeoAgent 的分工](#与-neoagent-的分工) · [全部演示](#演示一览) · [快速开始](#快速开始) · [许可证](#许可证源码公开禁止商用禁止剽窃)
 
 </div>
+
+## 30 秒看懂
+
+<div align="center">
+
+<img src="docs/assets/txn-shell.gif" alt="可验证事务：改版多出的按钮 → 已补偿；提示成功但没写进去 → 重试后提交；同名工单 → 拒绝执行；隐藏字段被改 → 升级给人" width="100%">
+
+<sub>▶ 4 个真实场景，同一个朴素执行者：改版后多了一个按钮 → <b>已补偿</b>；提示成功其实没写进去 → <b>重试后提交</b>；两张同名工单 → <b>拒绝执行，零动作</b>；表单悄悄改了隐藏字段 → <b>升级给人</b>。<br/>截图是无头 Edge 的真实画面，每条字幕由事务外壳返回的 <code>TxnResult</code> 打印（<code>scripts/showcase/make_txn_demo.py</code>）。</sub>
+
+</div>
+
+## 问题：浏览器 Agent 看不见自己写坏了什么
+
+浏览器 Agent——LLM 逐步决策、browser-use、RPA 录制回放、手写脚本——判断“成功”的依据都是界面：按钮点到了、绿色提示条出现了、页面跳转了。可写操作的真实结果在业务数据里，界面看不见：
+
+| 界面告诉执行者 | 业务数据里其实 |
+|---|---|
+| “保存成功” | 没写进去（丢写），或者 0.8 秒后才落库（慢提交） |
+| “保存成功” | 写进去了，还顺手把一个界面上看不到的字段重置了 |
+| “保存成功” | 一个表单两处修改，只生效了一处 |
+| “添加成功” | 写了两条（重复提交） |
+| 点到了“保存” | 改版后第一个带“保存”的按钮是“保存并关闭”，工单被关了 |
+| 找到了目标 | 同名记录有两条，改的是另一条 |
+
+**Step-RL 站在执行者外面，用业务系统的真实状态给每一次写操作签收**：做对了就提交；做错了就按差分逐项撤回，并验证确实回到了原状；撤不回就交给人；意图有歧义就一步都不做。
+
+## 证据：2,700 次真实浏览器试验
+
+同一个朴素执行者（按可见文字找目标、点第一个匹配、相信提示条），同一组配对任务，在自建的 IT 服务台上分别注入 8 类故障或不注入故障；独立裁判直接读取服务器进程内存储判定终态，不经过读接口。5 种做法 × 9 种场景，每格 n=60。
+
+| 做法 | 达成正确终态 | 假成功 | 静默损坏 | 残留损坏 | 升级给人 | 无故障耗时 |
+|---|---|---|---|---|---|---|
+| **A** 相信执行者自述 | 27% <sub>[23%, 31%]</sub> | 73% <sub>[69%, 77%]</sub> | 60% <sub>[56%, 65%]</sub> | 60% <sub>[56%, 65%]</sub> | 0 | 0.68 s |
+| **B** 执行后重读状态，检查目标字段 | 27% <sub>[23%, 31%]</sub> | 48% <sub>[43%, 52%]</sub> | 48% <sub>[43%, 52%]</sub> | 60% <sub>[56%, 65%]</sub> | 0 | 0.78 s |
+| **C** 可验证事务 | 40% <sub>[35%, 44%]</sub> | **0% <sub>[0%, 1%]</sub>** | **0% <sub>[0%, 1%]</sub>** | **0% <sub>[0%, 1%]</sub>** | 60 | 0.84 s |
+| **D** 可验证事务 + 重试 1 次 | **77% <sub>[73%, 81%]</sub>** | **0% <sub>[0%, 1%]</sub>** | **0% <sub>[0%, 1%]</sub>** | **0% <sub>[0%, 1%]</sub>** | 60 | 0.83 s |
+| **G** 消融：帧条件不限定范围 | 27% <sub>[23%, 31%]</sub> | 0% <sub>[0%, 1%]</sub> | 0% <sub>[0%, 1%]</sub> | 12% <sub>[10%, 16%]</sub> | 60 | 0.90 s |
+
+<sub>8 类含故障场景合计，每行 480 次；方括号为 Wilson 95% 区间。假成功 = 报告成功但终态不正确；静默损坏 = 报告成功且数据被改坏；残留损坏 = 数据被改坏且没有交给人。完整报告 [AR036_report.md](docs/results/AR036_report.md) · 原始数据 [JSON](docs/results/AR036_txn_eval.json) · 审计链 1620 条记录，哈希链校验通过 · 复现 `step-rl txn-eval --trials 60 --workers 6`。</sub>
+
+怎样读这张表：
+
+- **B 的问题不是没验证，而是只验了目标。** 重复提交、隐藏字段被重置、改错同名记录时，目标字段确实“对了”，B 照样报告成功。从 B 到 C 的差距全部来自帧条件和后端唯一定位。
+- **C 追求的不是“更多成功”，而是“不再假装成功”。** 丢写、部分写入、重复提交之后，C 停在干净的原状并如实报告，所以它的正确终态只有 40%；加一次重试（D）就到 77%，且假成功仍为 0。
+- **G 是我们对自己的批判。** 帧条件如果盯着整个系统，同事恰好同时改了另一张工单，也会被当成副作用“补偿”掉——抹掉别人的合法工作（并发场景 60/60 次全部如此）。限定范围后（C/D），范围外的变化只记录、不回退。
+- **局限要说在前面。** 故障是合成的，系统是自建的，执行者是确定性脚本，所以每格结果几乎全有或全无：这是**机制检验**（某类错误能不能被拦住），不是效果量估计；合计比例取决于故障配比，不能外推到真实系统。隐藏字段被覆盖时界面没有改回它的控件，C/D 只能升级给人——这是刻意保留的真实限制，不是待修的缺陷。
+
+## 三个机制
+
+| 机制 | 做法 | 拦住了什么 | 为什么常见做法拦不住 |
+|---|---|---|---|
+| **带帧条件的状态契约** | 契约声明“应该发生的效果”，并隐含“范围内其余一切不变”；验证时对前后快照做字段级差分，任何没有被效果解释的变化都是违约 | 重复提交、隐藏字段被重置、改版误点导致的额外状态变化 | 常见验证只检查目标是否达成。帧条件来自形式化方法里的 frame problem，这里把它变成一次可执行的差分 |
+| **后端锚定的目标解析** | 前置条件在后端快照上解析目标，必须恰好 1 条才放行，并把主键绑定给效果与补偿；多义就拒绝，执行者一次都不调用 | 同名记录、推荐位、分页造成的改错对象 | 界面上按文字找目标，“第一个匹配”是谁取决于排序；执行者自己不会知道改错了 |
+| **按差分补偿，并验证复原** | 违约时把实际差分交给补偿器逐项撤回（按记录主键锚定，候选 ≠ 1 就拒绝）；补偿后再读一次快照，必须与开始前一致才算复原，否则升级给人 | 半成品状态、补偿本身失败、界面无法撤回的修改 | 重试会在半成品上叠加写入；Saga 通常只撤回“自己记得做过的步骤”，看不见执行者之外的副作用 |
+
+另有两项工程保证：**落库等待**（目标未达成时在超时内轮询，处理慢提交；已经发生的损坏不会因等待而消失，所以副作用一旦稳定就提前结束）和**哈希链审计**（每次事务的意图、差分、判决、补偿写成一条带前序哈希的记录，任意篡改都能被 `verify_chain` 检出）。
+
+## 五分钟接入
+
+```python
+from step_rl.txn import AuditLog, Contract, Exists, Ref, Scope, Updated, run_transaction
+
+contract = Contract(
+    intent="把「VPN 无法连接」指派给李娜",
+    require=[Exists("tickets", {"title": "VPN 无法连接"}, bind="t")],        # 后端恰好 1 条，否则零动作
+    effects=[Updated("tickets", {"id": Ref("t")}, set={"assignee": "李娜"})],
+    scope=[Scope("tickets", {"id": Ref("t")}), Scope("comments", {"ticket_id": Ref("t")})],
+    ignore=("updated_at",),
+)
+result = await run_transaction(
+    contract,
+    executor=my_agent,          # 任意执行者：async (bindings) -> Claim(success, detail)
+    read_state=read_snapshot,   # 只读：API / 只读库 / 报表 -> {集合: {主键: 记录}}
+    compensator=undo_via_ui,    # 可选：拿到差分与开始前快照，逐项撤回
+    max_attempts=2,
+    audit=AuditLog("audit.jsonl"),
+)
+result.outcome          # committed · refused · no_effect · compensated · escalated
+result.claim_mismatch   # 执行者的自述与事实不符
+```
+
+| 结局 | 含义 | 下一步 |
+|---|---|---|
+| `committed` | 契约满足，范围内没有任何其他变化 | 完成 |
+| `refused` | 前置条件不成立（目标不存在或多义），执行者没有被调用 | 澄清意图 |
+| `no_effect` | 契约未满足，数据没有变化 | 可以安全重试 |
+| `compensated` | 违约，已逐项撤回并验证回到原状 | 可以安全重试或换执行者 |
+| `escalated` | 违约且无法复原 | 交给人，审计记录里有残留差分 |
+
+- `step_rl/txn/` 只依赖标准库，不含任何领域概念（由测试守护）。服务台和本地商城用同一组类表达：[`edge/transactions.py`](step_rl/edge/transactions.py) 把已有的技能模板接成执行者与补偿器，在真实商城上验证购物车改量。
+- 参考实现：[`refsys/servicedesk.py`](step_rl/refsys/servicedesk.py)（读接口 + 只能走界面的写 + 故障注入）、[`refsys/servicedesk_agent.py`](step_rl/refsys/servicedesk_agent.py)（朴素执行者、主键锚定补偿器、独立裁判）。
+
+## 适用与不适用
+
+**适用**——状态可以读，但写只能或必须走界面：
+
+- 不开放写 API 的 SaaS 和遗留系统（读可以走报表导出、只读库或查询接口）；
+- 要求留下界面操作轨迹的合规流程；
+- 一次业务动作横跨多个系统，任何一处半途失败都需要撤回。
+
+**不适用**：
+
+- 状态读不到的系统（例如公网电商）：没有真相来源，事务层无从签收——本仓库的京东适配器因此只做只读与 dry-run；
+- 能直接用 API 写的系统：直接调 API，比任何浏览器方案都可靠；
+- 开放式浏览、信息检索：没有写操作，就没有事务。
+
+## 与 browser-use / Playwright MCP / RPA 的关系
+
+不竞争，套在它们外面。执行者负责“去做”，事务层负责“做对了没有、做错了怎么撤”。
+
+| | 执行者（browser-use · MCP · RPA · 脚本 · LLM） | Step-RL 事务层 |
+|---|---|---|
+| 成功依据 | 界面反馈、模型自述 | 业务系统读接口的前后快照差分 |
+| 改错对象 | 看不见 | 后端唯一定位：多义即零动作 |
+| 顺手改坏别的 | 看不见 | 帧条件：范围内任何未声明的变化都是违约 |
+| 半途失败 | 停在中间态，或在中间态上重试 | 按差分补偿 → 验证复原 → 失败升级 |
+| 同事同时在改 | 不涉及 | 范围外的变化只记录、不回退 |
+| 审计 | 运行日志 | 哈希链：意图、差分、判决、补偿，篡改可检出 |
+
+## 与 NeoAgent 的分工
+
+[NeoAgent Studio](https://github.com/ShaneLiu04/NeoAgent) 是同一作者的另一个项目。两者共享一个信条——**不相信 AI 的自述，只相信可以机械验证的证据**——但管的是完全不同的对象：
+
+| | NeoAgent Studio | Step-RL |
+|---|---|---|
+| 管的对象 | AI 写出来的 **代码变更** | AI（或任何执行者）在浏览器里做的 **业务写操作** |
+| 闭环 | 需求 → 编码 → 评审 → CI → 金丝雀发布 → 线上反馈 → 新变更 | 前置解析 → 执行 → 快照差分 → 契约裁决 → 补偿 / 升级 → 审计 |
+| 成功判据 | 阶段门禁、测试、SLO 与回滚信号 | 业务系统读接口里的真实状态 |
+| 回滚的对象 | 一次发布 | 一次写操作在业务数据里留下的每一处变化 |
+| 运行面 | 代码仓库、CI 流水线、发布系统 | 真实浏览器（Edge / Chromium）与业务系统 |
+| 典型用户 | 研发团队、平台工程 | 业务流程自动化、合规审计、前置部署工程（FDE） |
+
+一句话：**NeoAgent 治理“AI 怎样改代码”，Step-RL 治理“AI 怎样改业务数据”。** 两者目前独立发布、没有专门集成；`step-rl txn-eval` 与 `step-rl eval` 都输出机器可读的 JSON，可以作为任意 CI（包括 NeoAgent 的流水线步骤）里的验收命令。
+
+## 关于名字
+
+Step-RL 起步于一个强化学习浏览器 Agent 的研究（Step-GRPO、验证器奖励）。这段研究留下的最有价值的东西不是 RL，而是“成功只由后端状态判定”这条纪律，它演化成了今天的事务层。RL 训练栈保留在仓库里作为研究归档，不在任何运行路径上（由 [`tests/test_architecture_boundaries.py`](tests/test_architecture_boundaries.py) 守护）。整改的来龙去脉见 [价值批判](docs/VALUE_CRITIQUE.md) 与 [整改方案](docs/REMEDIATION_PLAN.md)。
+
+## 演示一览
+
+全部素材来自本地真实运行：事务演示与京东护栏 GIF 的每条字幕都由真实返回值生成，Studio 画面由 CDP 录制真实 Edge 会话，终端素材是真实命令输出。
 
 <div align="center">
 
 <img src="docs/assets/showcase-reel.gif" alt="Step-RL 总览：购物车事务 → 约束规划 → 布局自适应 → 失败驱动自愈 → 真实站点护栏 → CLI" width="100%">
 
-<sub>▶ 约 30 秒看完整个项目：6 段真实录制按章节抽帧（<code>scripts/showcase/make_reel.py</code>）。<a href="#演示一览">全部 GIF 一览</a></sub>
+<sub>▶ 执行者一侧的能力总览：6 段真实录制按章节抽帧（<code>scripts/showcase/make_reel.py</code>）</sub>
 
 </div>
-
----
-
-Step-RL 是一个 **验证器驱动的浏览器 Agent 运行时**。它在真实浏览器（系统 Edge / Chromium）里完成长链路业务任务，并且只认 **后端状态** 作为成功依据：订单是否真的落库、优惠是否真的生效、购物车里是否真的是期望的商品与数量。
-
-覆盖到的任务由 **编译技能** 执行：0 次 LLM 调用、0 tokens、确定性可复现。未覆盖的任务交给端侧 LLM 兜底一次，验证器确认成功后自动归纳为新技能，下一次就回到 0 LLM；技能失败则被统计、降级、淘汰。
-
-> 一句话区分：大多数浏览器 Agent 是 **“LLM 每一步都在开车”**；Step-RL 是 **“LLM 只在没走过的路上开一次，之后由编译出来的技能开，验证器在终点验收”**。
-
-## 演示一览
-
-全部素材来自本地真实运行：Studio 画面由 CDP 录制真实 Edge 会话，终端素材是真实命令输出，京东护栏 GIF 的每条字幕都由适配器的真实返回值生成。
 
 <table>
 <tr>
@@ -54,7 +184,7 @@ Step-RL 是一个 **验证器驱动的浏览器 Agent 运行时**。它在真实
 <tr>
 <td width="50%" valign="top">
 <b>③ 布局自适应</b> · Studio 深色 · ⏱ 9s<br/>
-<sub>v3 布局：DOM 无 id、数量改为步进器；编译技能按实时控件能力生成动作（AR026：1/3 → 3/3）</sub><br/>
+<sub>v3 布局：DOM 无 id、数量改为步进器；技能模板按实时控件能力生成动作（AR026：1/3 → 3/3）</sub><br/>
 <img src="docs/assets/studio-layout-v3.gif" alt="布局自适应" width="100%">
 </td>
 <td width="50%" valign="top">
@@ -89,14 +219,14 @@ Step-RL 是一个 **验证器驱动的浏览器 Agent 运行时**。它在真实
 </tr>
 </table>
 
-## 核心价值：一次 LLM 成功，永久 0 LLM 复用
+## 执行者之一：技能模板与失败驱动自愈
 
-大多数浏览器 Agent 把每一次任务都当成第一次：每一步都问 LLM，成功与否也由 LLM 自己判断。Step-RL 把这件事倒过来——**LLM 只负责“第一次”，验证器负责“算不算成功”，编译技能负责“以后每一次”**。
+事务层不关心执行者是谁。本仓库自带的执行者是一套 **技能模板 + 控件适配**（早期文档称“编译技能”）：覆盖到的任务 0 次 LLM 调用；未覆盖的交给端侧 LLM 兜底一次，验证器确认成功后归纳为新模板，失败的模板按成功率降级。它是执行者之一，不是本项目的核心主张——“LLM 一次、之后确定性回放”已是行业方向（理由见 [价值批判 P2 与 P9](docs/VALUE_CRITIQUE.md)）。
 
 ```mermaid
 flowchart LR
     I["自然语言指令"] --> P["约束规划<br/>TaskSpec"]
-    P --> C{"编译技能<br/>能覆盖？"}
+    P --> C{"技能模板<br/>能覆盖？"}
     C -- 能 --> S["技能执行<br/>0 LLM · 确定性"]
     C -- 不能 --> L["端侧 LLM 兜底<br/>录制轨迹"]
     S --> V{"验证器 Φ<br/>读后端状态"}
@@ -132,9 +262,9 @@ flowchart LR
 | 硬问题 | 常见做法 | Step-RL 的做法 | 证据 | 代码 |
 |---|---|---|---|---|
 | **看**：页面巨大、DOM 每次都变 | 整页 HTML / 无障碍树 / 截图喂给 LLM | 只观测可交互元素并按任务关键词打分剪枝（默认 ≤24 个）；语义句柄 `data-eid` 替代易失效的 selector；MutationObserver 驱动的观测缓存 | DOM churn 1.0：selector 0% vs 语义接口 100%（EX002）；观测往返 −62.7%（AR025） | `edge/browser.py` · `edge/observation.py` |
-| **做**：模型可能输出任意动作 | 把全部浏览器工具暴露给 LLM | 白名单 6 个动作（`click · type · goto · scroll · wait · finish`），导航只限目标主机；编译技能按实时控件能力（输入框 / 步进器 / 按钮）生成动作 | v3 无 id 布局：固定技能 1/3 → 自适应编译 3/3（AR026） | `browser.py::ACTION_WHITELIST` · `edge/capability.py` · `edge/skill_library.py` |
-| **判**：什么才算完成 | LLM 看最后一屏自述“已完成” | 验证器 Φ 读后端状态；同一个 Φ 同时用作运行时检查点、训练奖励、评测判分与审计 | 去掉 Φ 观测后成功率 100% → 33.3%（EX002 E3） | `edge/verifier.py::compute_progress` |
-| **复原**：半路失败留下脏状态 | 重试，或停在中间态 | 事务预检（不满足先失败、零动作）+ Saga 补偿回滚；技能失败按成功率降级 | 购物车 / 订单事务 baseline 0/3 → 3/3，故障回滚 compensated=2（AR027 · AR028） | `edge/runtime.py` · `edge/skill_stats.py` |
+| **做**：模型可能输出任意动作 | 把全部浏览器工具暴露给 LLM | 白名单 6 个动作（`click · type · goto · scroll · wait · finish`），导航只限目标主机；技能模板按实时控件能力（输入框 / 步进器 / 按钮）生成动作 | v3 无 id 布局：固定模板 1/3 → 控件适配 3/3（AR026） | `browser.py::ACTION_WHITELIST` · `edge/capability.py` · `edge/skill_library.py` |
+| **判**：什么才算完成 | LLM 看最后一屏自述“已完成” | 验证器 Φ 读后端状态；写操作再由事务层做前后快照差分与帧条件裁决 | 去掉 Φ 观测后成功率 100% → 33.3%（EX002 E3，n=9）；9 类故障下假成功 73% → 0%（AR036，n=60/格） | `edge/verifier.py` · `txn/contract.py` |
+| **复原**：半路失败留下脏状态 | 重试，或停在中间态 | 后端唯一定位（多义即零动作）+ 按差分补偿并验证复原，复原失败升级给人；技能失败按成功率降级 | 购物车 / 订单事务 baseline 0/3 → 3/3，故障回滚 compensated=2（AR027 · AR028） | `txn/transaction.py` · `edge/skill_stats.py` |
 | **守**：不可逆动作 | 写在提示词里“不要下单” | 代码级门禁：下单前人工确认；真实站点 dry-run 下点击 / 导航 / 网络三层拦截；写操作唯一定位，否则零动作失败 | 京东离线夹具 96 个用例，危险控件 0 次误点击（AR035） | `console/` · `edge/adapters/jd.py` |
 | **省**：第 1000 次和第 1 次一样贵 | 每次都完整调用大模型 | 覆盖到的任务 0 LLM；未覆盖的兜底一次后归纳；CPU-only 并发 | 30/30 · 0 LLM · 0 GPU，4 路并发 2.73×（AR011 · AR012）；24.5 s → 0.84 s（AR034） | `edge/skill_induction.py` · `edge/concurrency.py` |
 
@@ -163,39 +293,6 @@ sequenceDiagram
     V->>S: state()：订单、优惠、实付
     V-->>U: 成功 / 失败 + 事件流与最终画面（审计回放）
 ```
-
-## 与 Playwright MCP / browser-use 的区别
-
-Playwright MCP、browser-use、Stagehand 等项目把浏览器能力 **交给 LLM**：LLM 看页面快照、决定每一步、判断是否完成。它们擅长开放式浏览。Step-RL 解决的是另一个问题：**同一类业务任务要执行成千上万次，每次都要可验证、可审计、成本可控**。
-
-| | LLM + 浏览器工具（MCP 等） | Step-RL |
-|---|---|---|
-| 谁决定下一步 | 每一步都由 LLM 决定 | 编译技能决定；LLM 只在未覆盖时兜底一次 |
-| 谁判定成功 | LLM 看页面后自述 | 验证器读后端状态，独立于执行路径 |
-| 第 1000 次的成本 | ≈ 第 1 次 | 0 LLM、毫秒到秒级（AR034：24.5 s → 0.84 s） |
-| 页面改版 | 靠 LLM 重新理解 | 语义句柄 + 按控件能力重新编译；失败的技能被统计降级 |
-| 失败后果 | 停在中间态 | 事务预检 + Saga 补偿回滚；技能降级 |
-| 不可逆动作 | 依赖提示词约束 | 代码级门禁：人工确认、动作白名单、导航主机限制、dry-run 网络层拦截 |
-| 部署 | 通常需要云端大模型 | 普通笔记本 + 系统 Edge + CPU；0.6B 端侧模型兜底 |
-
-二者并不互斥：MCP 类工具完全可以作为 Step-RL 的“兜底执行器”，它的成功轨迹经 Φ 确认后同样能被归纳成技能。**Step-RL 的护城河不在“会操作浏览器”，而在“验证 → 编译 → 淘汰”这条让成本随使用递减的闭环。**
-
-它 **不是** 什么：不是通用的开放网页浏览 Agent；对没有可读后端状态的站点（例如公网电商），它目前只做只读与 dry-run，详见 [真实站点](#真实站点浏览器模式与安全护栏)。最适合的场景是 **企业内部系统**——工单、审批、采购、ERP 表单——这些系统有 API 可以充当 Φ，任务高度重复，且每一步都需要审计。
-
-## 与 NeoAgent 的分工
-
-[NeoAgent Studio](https://github.com/ShaneLiu04/NeoAgent) 是同一作者的另一个项目。两者共享一个信条——**不相信 AI 的自述，只相信可以机械验证的证据**——但管的是完全不同的对象：
-
-| | NeoAgent Studio | Step-RL |
-|---|---|---|
-| 管的对象 | AI 写出来的 **代码变更** | 浏览器里的 **业务任务** |
-| 闭环 | 需求 → 编码 → 评审 → CI → 金丝雀发布 → 线上反馈 → 新变更 | 指令 → 约束规划 → 技能执行 → Φ 验证 → 归纳 / 降级淘汰 |
-| 成功判据 | 阶段门禁、测试、SLO 与回滚信号 | 站点后端的业务状态（订单、购物车、优惠） |
-| LLM 的位置 | 写代码与评审的主力，被门禁和账本治理 | 只在技能未覆盖时兜底一次，成功后被编译掉 |
-| 运行面 | 代码仓库、CI 流水线、发布系统 | 真实浏览器（Edge / Chromium）与站点后端 |
-| 典型用户 | 研发团队、平台工程 | 企业内部系统的重复操作、前置部署工程（FDE） |
-
-一句话：**NeoAgent 治理“AI 怎样改代码”，Step-RL 解决“AI 怎样可靠地操作网页”。** 两者目前独立发布、没有专门集成；`step-rl eval --suite ...` 输出机器可读的 `summary.json`，可以作为任意 CI（包括 NeoAgent 的流水线步骤）里的端到端业务验收命令。
 
 ## Step-RL Studio
 
@@ -234,10 +331,11 @@ iOS × Codex 设计语言的控制台：左侧导航与最近运行，中间是�
 | `step-rl studio [--host] [--port]` | 启动 Studio（默认 `127.0.0.1:8765`）；没有 `CONSOLE_TOKEN` 时拒绝绑定非回环地址 |
 | `step-rl run "<指令>"` / `--scenario <id>` | 单任务运行；场景模式打印每个动作、验证器谓词与服务端订单 |
 | `step-rl eval --suite smoke\|unified` | 验证套件（6 / 30 场景），并发执行，输出 `results.json · summary.json · report.md` |
+| `step-rl txn-eval [--trials N] [--workers W]` | 可验证事务实验：5 个条件 × 9 类故障 × n，真实浏览器 + 独立裁判，输出 Wilson 区间报告、JSON 与哈希链审计 |
 | `step-rl scenarios` | 列出 Studio 场景及其证据来源 |
 | `step-rl privacy-scan` | 扫描受版本控制的文件：工作站路径、私钥、API Key、URL 内凭据、本地私有词表 |
 
-## 接入你自己的系统：SiteBackend 契约
+## 执行者侧的站点契约：SiteBackend
 
 运行时对“站点”的全部依赖被收敛成 4 个方法（AR035）。本地商城、测试替身、未来的企业工单 / 审批系统都实现同一个契约：
 
@@ -265,7 +363,8 @@ result = await run_task(env, "买两件 工单打印机", model, tokenizer, back
 - `run_task` / `run_cart_transform` / `run_order_sequence` 都接受 `backend=`；不传时沿用本地商城，既有调用零修改。
 - 后端目录在执行期间经 `contextvars` 作用域对验证器、层级分解、观测、技能归纳可见，`asyncio.gather` 与线程并发互不串扰；退出即复位。
 - 核心 6 个模块不再 `import` 任何站点的商品表（由 AST 测试守护）。
-- 证明方式：契约测试（内存后端与本地商城后端跑同一组用例）+ 本地商城 30/30 零回归。企业参考系统（用真实后端 API 充当 Φ）是下一个 AR。
+- 证明方式：契约测试（内存后端与本地商城后端跑同一组用例）+ 本地商城 30/30 零回归。
+- 写操作的验证不走这里，而是走领域无关的 [可验证事务层](#五分钟接入)：`SiteBackend.state()` 经 `edge/transactions.py::shop_snapshot` 变成快照，与服务台用同一组契约类。
 
 ## 真实站点：浏览器模式与安全护栏
 
@@ -305,8 +404,9 @@ git clone https://github.com/ShaneLiu04/Step-RL.git && cd Step-RL
 pip install -e ".[dev]"          # 核心：fastapi · uvicorn · pydantic · playwright（无需 torch / GPU）
 
 step-rl doctor --live            # 1. 体检：浏览器能否被真实驱动
-step-rl eval --suite smoke       # 2. 6 个场景，真实浏览器 + 服务端验证
-step-rl studio                   # 3. 打开 http://127.0.0.1:8765
+step-rl txn-eval --trials 10     # 2. 可验证事务：9 类故障下 5 种做法的对照（约 2 分钟）
+step-rl eval --suite smoke       # 3. 6 个场景，真实浏览器 + 服务端验证
+step-rl studio                   # 4. 打开 http://127.0.0.1:8765
 ```
 
 - **Windows / 企业网络**：默认驱动系统 Edge（`STEP_RL_BROWSER_CHANNEL=msedge`），无需下载浏览器。
@@ -323,8 +423,9 @@ step-rl studio                   # 3. 打开 http://127.0.0.1:8765
 |---|---|
 | `step-rl doctor --live` | **READY** · 9 ok · 3 warn（未设令牌 / 训练栈可选 / 无 GPU）· 0 fail |
 | `step-rl eval --suite smoke` | **6/6** · 0 LLM · 73 技能步 · 10 s（3 并发） |
+| `step-rl txn-eval --trials 60 --workers 6` | **2,700 次**真实浏览器试验 · 635 s · 可验证事务假成功 **0/480**（Wilson 上界 1%）· 审计链 1,620 条完整（[报告](docs/results/AR036_report.md)） |
 | `step-rl eval --suite unified` | **30/30** · 0 LLM · 276 技能步 · 40–52 s（4 并发，随机器负载）；与 AR011 归档结果一致 |
-| `pytest tests -q` | **527 passed**，3 skipped（可选依赖 transformers / imagehash） |
+| `pytest tests -q` | **621 passed**，3 skipped（可选依赖 transformers / imagehash） |
 | `ruff check --no-cache step_rl tests scripts` | All checks passed |
 | `step-rl privacy-scan` | CLEAN |
 | AR035 语句覆盖（标准库 `sys.settrace` 测量） | `catalog_registry.py` 100% · `backend.py` 100% · `session.py` 90.6% · `jd.py` 86.5%（未覆盖行均为 AR035 之前的既有代码） |
@@ -338,17 +439,20 @@ step-rl studio                   # 3. 打开 http://127.0.0.1:8765
 
 ### 研究里程碑
 
-| 能力 | 真实证据 | 来源 |
-|---|---|---|
-| 层级分解 + 语义动作 | 单策略 77.8% → **100%**；DOM churn 1.0 下 selector 0%、语义接口 100% | AR001–AR005 · EX002 |
-| 验证器观测是结构必需 | 移除后 100% → **33.3%** | EX002 E3 |
-| 约束规划 | naive 0/8 → **8/8** | AR006 · AR023 |
-| 统一运行时 · CPU-first | 30/30 · 0 LLM · 0 GPU · 4 路并发 **2.73×** | AR011 · AR012 |
-| 观测缓存 | 往返 **−62.7%** · 耗时 −63.0% | AR025 |
-| 布局自适应编译 | v3 固定技能 1/3 → **3/3** | AR026 |
-| 购物车 → 订单事务 | baseline 0/3 → **3/3** · 失败回滚 compensated=2 | AR027 · AR028 |
-| 失败驱动的技能自愈 | 一次 LLM 兜底 → 自动技能 → 下次 0 LLM（24.5 s → **0.84 s**） | AR019 · AR034 |
-| 站点解耦 + 真实站点护栏 | 核心模块 0 处站点目录导入；JD 离线夹具 96 个用例全部通过，危险控件 **0 次误点击** | AR035 |
+样本量一栏是有意保留的：n<30 的结论只能说明“机制跑得通”，不能说明“比例可信”（见 [价值批判 P4](docs/VALUE_CRITIQUE.md#p4--统计量撑不起结论严重)）。
+
+| 能力 | 真实证据 | 样本量 | 来源 |
+|---|---|---|---|
+| **可验证事务层** | 9 类故障下假成功 0%、静默损坏 0%（Wilson 上界 1%）；并发场景下全局帧条件会抹掉同事的修改，限定范围后不会 | **n=60 / 格，2,700 次** | [AR036](docs/results/AR036_report.md) |
+| 层级分解 + 语义动作 | 单策略 77.8% → **100%**；DOM churn 1.0 下 selector 0%、语义接口 100% | n=9 | AR001–AR005 · EX002 |
+| 验证器观测是结构必需 | 移除后 100% → **33.3%** | n=9 | EX002 E3 |
+| 约束规划 | naive 0/8 → **8/8** | n=8 | AR006 · AR023 |
+| 统一运行时 · CPU-first | 30/30 · 0 LLM · 0 GPU · 4 路并发 **2.73×** | n=30 | AR011 · AR012 |
+| 观测缓存 | 往返 **−62.7%** · 耗时 −63.0% | 单套件 | AR025 |
+| 布局自适应 | v3 固定模板 1/3 → **3/3** | n=3 | AR026 |
+| 购物车 → 订单事务 | baseline 0/3 → **3/3** · 失败回滚 compensated=2 | n=3 | AR027 · AR028 |
+| 失败驱动的技能自愈 | 一次 LLM 兜底 → 自动技能 → 下次 0 LLM（24.5 s → **0.84 s**） | n=1 任务 | AR019 · AR034 |
+| 站点解耦 + 真实站点护栏 | 核心模块 0 处站点目录导入；JD 离线夹具 96 个用例全部通过，危险控件 **0 次误点击** | 96 个夹具 | AR035 |
 
 完整推导、每次实验的数据与负结果见 **[研究账本](docs/RESEARCH_LEDGER.md)**；复现步骤见 [REPRODUCTION.md](docs/REPRODUCTION.md)。
 
@@ -358,7 +462,13 @@ step-rl studio                   # 3. 打开 http://127.0.0.1:8765
 
 ```mermaid
 flowchart TB
-    subgraph Runtime["统一运行时 step_rl/edge"]
+    subgraph TXN["可验证事务层 step_rl/txn（纯标准库）"]
+        C1["契约：前置 · 效果 · 帧条件 · 范围"] --> T1["事务外壳<br/>落库等待 · 补偿 · 重试"]
+        T1 --> A1["哈希链审计"]
+    end
+    EXE["任意执行者<br/>技能模板 · LLM · RPA · 脚本"] --> T1
+    T1 -. 只读 .-> RD[("业务系统读接口")]
+    subgraph Runtime["浏览器运行时 step_rl/edge"]
         PL["约束规划"] --> HD["层级分解"] --> SK["编译 / 归纳技能"]
         SK --> TX["事务 CTC · COT<br/>Saga 补偿"]
         PHI["验证器 Φ"]
@@ -373,7 +483,7 @@ flowchart TB
 ```
 
 - **约束规划**把自然语言变成 `TaskSpec`（目标对象与数量、预算、价格上限、缺货回退、优惠券），目录来自 `SiteBackend`。
-- **层级分解**拆成 search → product → cart → checkout 子目标；**编译技能**按实时控件能力生成动作，购物车 / 订单变换走事务并带补偿。
+- **层级分解**拆成 search → product → cart → checkout 子目标；**技能模板**按实时控件能力生成动作，购物车 / 订单变换走事务并带补偿。
 - **BrowserEnv** 通过 Playwright 驱动真实浏览器，只暴露白名单动作 `click · type · goto · scroll · wait · finish`，导航限制在目标主机。
 - **验证器 Φ**（`compute_progress`）读取 `SiteBackend.state()`，既是运行时检查点，也是 VGDP 稠密奖励、Step-GRPO 的步级优势来源和评测判分。
 - **自愈闭环**：未覆盖 → 端侧 LLM 兜底 → Φ 确认 → 参数化归纳 → 成功率统计与淘汰。
@@ -388,7 +498,11 @@ flowchart TB
 
 | 现状 | 下一步 |
 |---|---|
-| 编译技能库（`skill_library`）仍以本地商城的页面结构为字面量；内存后端上的“规划 + 验证”已解耦，“执行”尚未 | 企业参考系统：用真实后端 API 充当 Φ，验证技能在第二个系统上的编译与归纳 |
+| 服务台是自建参考系统，故障是合成的（AR036） | 选一个作者不控制的开源业务系统（工单 / ERP 类）重做实验，第三方注入改版（价值批判 E1） |
+| 实验里的执行者是确定性脚本，不是 LLM Agent | 用 browser-use / LLM 逐步决策作为执行者，套壳前后正面对比假成功率与成本（E3） |
+| 契约的范围与忽略字段由作者手写 | 从读接口 schema 推导默认范围；把审计列（`updated_by`）用作并发归因 |
+| 隐藏字段被覆盖时界面无法改回，只能升级给人 | 经审批的补偿通道（例如受控 API 回写），补偿仍需快照验证 |
+| 技能模板（`skill_library`）仍以本地商城的页面结构为字面量 | 技能模板只作为执行者之一维护，不再扩展 |
 | 京东只做只读 + 购物车 dry-run；护栏由离线夹具验证 | 人工登录后的真实页面 ST：校准 SKU 属性、推荐区规则、总额标签，并用脱敏真实 HTML 更新夹具 |
 | 观测以 DOM / 可交互元素为主，没有视觉通道 | Canvas / 图片按钮等无 DOM 语义的控件：评估截图 + 元素对齐作为补充观测 |
 | 自愈只覆盖非内置操作（AR034） | 归纳技能的跨任务泛化与淘汰阈值的在线调参 |
@@ -399,13 +513,16 @@ flowchart TB
 
 ```
 step_rl/
-  edge/        运行时核心：本地商城、BrowserEnv、验证器、约束规划、编译技能、事务、
+  txn/         可验证事务层（纯标准库）：快照差分、契约（前置 / 效果 / 帧条件 / 范围）、事务外壳、
+               哈希链审计、唯一定位护栏、Wilson 区间
+  refsys/      参考业务系统：IT 服务台（读接口 + 界面写 + 故障注入）、朴素执行者、主键锚定补偿器、独立裁判、实验编排
+  edge/        浏览器运行时：本地商城、BrowserEnv、验证器、约束规划、技能模板、商城事务适配（transactions.py）、
                SiteBackend 契约（backend.py）、目录注册表（catalog_registry.py）、站点适配器（adapters/）
   console/     Step-RL Studio（FastAPI + WebSocket）与前端静态资源
   ops/         部署工具：doctor 体检、验证套件、隐私门禁
   cli.py       step-rl 命令入口
-  training/ reward/ inference/ ...   可选训练栈（SFT · Step-GRPO · 奖励模型）
-tests/         50 个测试文件：单元、真实浏览器集成、Studio、CLI；fixtures/jd 为京东离线夹具
+  training/ reward/ inference/ ...   研究归档：RL 训练栈（SFT · Step-GRPO · 奖励模型），不在任何运行路径上（由架构边界测试守护）
+tests/         54 个测试文件：单元、真实浏览器集成、Studio、CLI、架构边界；fixtures/jd 为京东离线夹具
 scripts/       实验脚本与展示素材生成（scripts/showcase/、ar0xx_demo_*.py）
 specs/         AR / EX 规格（changes/ 进行中，archive/ 已归档：需求 · 设计 · 验收）
 docs/          研究账本、FDE 手册、复现手册、安全评审、结果 JSON、展示素材
@@ -427,7 +544,8 @@ step-rl studio &                                   # Studio 必须在运行
 node scripts/showcase/record.mjs                   # CDP 录制真实会话 → outputs/showcase/frames
 python scripts/showcase/make_assets.py             # GIF / JPG / hero / 终端渲染 / 质量门禁 → docs/assets
 python scripts/ar035_guard_demo.py                 # 京东护栏 GIF（真实 Edge + 离线夹具）→ docs/assets/jd-guard.gif
-python scripts/showcase/make_reel.py               # 首屏总览：从以上真实 GIF 抽帧并加章节条 → showcase-reel.gif
+python scripts/showcase/make_reel.py               # 总览：从以上真实 GIF 抽帧并加章节条 → showcase-reel.gif
+python scripts/showcase/make_txn_demo.py           # 可验证事务：真实服务台运行截图 + TxnResult 字幕 → txn-shell.gif
 ```
 
 banner 与架构图由 `scripts/showcase/banner.html`、`architecture.html` 经无头浏览器渲染；终端素材来自真实命令输出，仓库路径会被替换为 `~/Step-RL`。
@@ -469,7 +587,7 @@ Step-RL 采用 **[PolyForm Strict License 1.0.0](LICENSE)**——PolyForm 系列
 ```bibtex
 @software{step_rl,
   author  = {Shane Liu},
-  title   = {Step-RL: Verifier-Driven Browser Agents with Compiled, Self-Healing Skills},
+  title   = {Step-RL: Verified Transactions for Browser Agent Writes},
   version = {4.20.0},
   year    = {2026},
   url     = {https://github.com/ShaneLiu04/Step-RL},

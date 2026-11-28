@@ -4,6 +4,7 @@
     step-rl studio [--host --port]        launch Step-RL Studio (web console)
     step-rl run "<instruction>"           run one task on the real local shop
     step-rl eval [--suite smoke|unified]  regression suite with verifier verdicts
+    step-rl txn-eval [--trials N]         verified-transaction experiment (ServiceDesk)
     step-rl scenarios                     list curated Studio scenarios
     step-rl privacy-scan                  repository privacy gate
 """
@@ -155,6 +156,56 @@ def cmd_eval(args: argparse.Namespace) -> int:
     return 0 if summary["passed"] == summary["cases"] else 1
 
 
+def cmd_txn_eval(args: argparse.Namespace) -> int:
+    from .refsys.desk_experiment import CONDITIONS, FAULT_KINDS, run_experiment, summarize, write_report
+    from .txn import AuditLog
+
+    faults = args.faults.split(",") if args.faults else list(FAULT_KINDS)
+    conditions = list(args.conditions) if args.conditions else list(CONDITIONS)
+    unknown = [f for f in faults if f not in FAULT_KINDS] + [c for c in conditions if c not in CONDITIONS]
+    if unknown:
+        print(f"unknown fault/condition: {unknown}", file=sys.stderr)
+        return 2
+    out_dir = Path(args.out)
+    audit_path = out_dir / "AR036_audit.jsonl"
+    audit_path.unlink(missing_ok=True)
+    total = args.trials * len(faults) * len(conditions)
+    print(f"step-rl txn-eval · {len(conditions)} conditions × {len(faults)} faults × n={args.trials}"
+          f" = {total} real-browser trials · workers={args.workers}")
+
+    def progress(done: int, total: int) -> None:
+        if done % 50 == 0 or done == total:
+            print(f"  {done}/{total}", flush=True)
+
+    t0 = time.perf_counter()
+    trials = asyncio.run(run_experiment(
+        args.trials, faults=faults, conditions=conditions, workers=args.workers,
+        channel=None if args.channel == "chromium" else args.channel, headless=not args.headed,
+        audit_path=audit_path, progress=progress,
+    ))
+    seconds = time.perf_counter() - t0
+    audit = AuditLog(audit_path)
+    ok, _broken = audit.verify_chain()
+    meta = {
+        "command": f"step-rl txn-eval --trials {args.trials} --workers {args.workers}",
+        "trials": args.trials, "workers": args.workers, "seconds": seconds,
+        "faults": faults, "conditions": conditions,
+        "audit": {"entries": len(audit.entries()), "ok": ok},
+    }
+    paths = write_report(trials, out_dir, meta=meta)
+    summary = summarize(trials)
+    print()
+    for cond, block in summary["conditions"].items():
+        faulty = block["faulty"]
+        print(f"  {cond} {CONDITIONS[cond]:<10} goal {faulty['goal_met']['rate']:>5.0%} · "
+              f"false-success {faulty['false_success']['rate']:>5.0%} · "
+              f"silent-corruption {faulty['silent_corruption']['rate']:>5.0%} · "
+              f"residual-corruption {faulty['residual_corruption']['rate']:>5.0%} · escalated {faulty['escalated']}")
+    print(f"\naudit chain: {len(audit.entries())} entries · {'intact' if ok else 'BROKEN'}")
+    print(f"report → {paths['markdown']}\njson   → {paths['json']}")
+    return 0 if ok else 1
+
+
 def cmd_scenarios(args: argparse.Namespace) -> int:
     from .console.scenarios import list_scenarios
 
@@ -213,6 +264,16 @@ def build_parser() -> argparse.ArgumentParser:
     e.add_argument("--headed", action="store_true")
     e.add_argument("--json", action="store_true")
     e.set_defaults(fn=cmd_eval)
+
+    t = sub.add_parser("txn-eval", help="verified-transaction experiment on the ServiceDesk reference system")
+    t.add_argument("--trials", type=int, default=30, help="trials per condition × fault cell")
+    t.add_argument("--workers", type=int, default=4, help="parallel browser contexts")
+    t.add_argument("--faults", default="", help="comma-separated subset of fault types")
+    t.add_argument("--conditions", default="", help="subset of A/B/C/D, e.g. CD")
+    t.add_argument("--channel", default=os.environ.get("STEP_RL_BROWSER_CHANNEL", "msedge"))
+    t.add_argument("--out", default="docs/results")
+    t.add_argument("--headed", action="store_true")
+    t.set_defaults(fn=cmd_txn_eval)
 
     sub.add_parser("scenarios", help="list curated Studio scenarios").set_defaults(fn=cmd_scenarios)
 

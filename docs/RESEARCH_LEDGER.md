@@ -1731,9 +1731,9 @@ L4/L5 的 Step-GRPO 训练使用相同专家前缀到达结算页；Sparse 与 V
 ## 引用与许可
 
 ```bibtex
-@software{step_rl_v47,
-  title = {Step-RL: Fault-Tolerant Saga-Compensated Multi-Order Extensible Checkpointed Adversarially-Grounded CPU-First Capability-Gated Unified Skill-Compiled Error-Aware Efficient Closed-Loop Constraint-Aware Cross-Layout Verifier-Grounded Agent Runtime},
-  version = {4.17},
+@software{step_rl,
+  title = {Step-RL: Verified Transactions for Browser Agent Writes},
+  version = {4.20.0},
   year = {2026},
   url = {https://github.com/ShaneLiu04/Step-RL}
 }
