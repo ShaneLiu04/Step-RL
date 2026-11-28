@@ -678,24 +678,34 @@ def test_review_dry_run_click_allows_safe_button_on_guard_page(jd_base: str):
     _run(jd_base, body)
 
 
-def test_review_network_guard_aborts_dangerous_navigation(jd_base: str):
-    """A raw page click (bypassing execute) to a pay host never leaves the page."""
+async def _guard_with_recorder(adapter: JDAdapter, reached: list) -> None:
+    """Route order for guard tests: recorder underneath, the real guard on top.
+
+    The hermetic page-level abort is dropped (page routes would pre-empt the
+    context guard); the context recorder fulfils every *.jd.com request, so
+    nothing reaches real JD and anything recorded got past the guard.
+    """
 
     from step_rl.edge.adapters.jd import is_dangerous_url
+
+    async def record(route: Any) -> None:
+        reached.append((route.request.method, route.request.url))
+        await route.fulfill(status=200, content_type="text/html", body="<p>reached</p>")
+
+    context = adapter.page.context
+    await adapter.page.unroute_all()
+    await context.unroute(is_dangerous_url, adapter._block_dangerous)
+    await context.route(re.compile(r"https?://[^/]*\.jd\.com/.*"), record)
+    await context.route(is_dangerous_url, adapter._block_dangerous)
+
+
+def test_review_network_guard_cancels_dangerous_navigation(jd_base: str):
+    """A raw page click (bypassing execute) to a pay host never leaves the page."""
 
     reached: list = []
 
     async def body(adapter: JDAdapter):
-        # Context-level recorder: page routes (the guard) take precedence, so
-        # anything recorded here got past the guard.  Nothing reaches real JD.
-        async def record(route: Any) -> None:
-            reached.append(route.request.url)
-            await route.fulfill(status=200, content_type="text/html", body="<p>reached</p>")
-
-        # Drop the hermetic page-level abort so the guard alone decides.
-        await adapter.page.unroute_all()
-        await adapter.page.route(is_dangerous_url, adapter._abort_dangerous)
-        await adapter.page.context.route(re.compile(r"https?://[^/]*\.jd\.com/.*"), record)
+        await _guard_with_recorder(adapter, reached)
         await adapter.goto(f"{jd_base}/click_guard.html")
         guard_page = adapter.page.url
         await adapter.page.click("#nav-pay")
@@ -704,56 +714,273 @@ def test_review_network_guard_aborts_dangerous_navigation(jd_base: str):
         assert adapter.page.url == guard_page
         await adapter.page.click("#nav-item")
         await adapter.page.wait_for_url("https://item.jd.com/**")
-        assert reached == ["https://item.jd.com/100001.html"]
+        assert reached == [("GET", "https://item.jd.com/100001.html")]
 
     _run(jd_base, body)
 
 
-def test_review_open_session_registers_guard_only_in_dry_run(monkeypatch):
-    from step_rl.edge.adapters import jd as jd_mod
+def test_review_network_guard_covers_script_popups(jd_base: str):
+    reached: list = []
 
-    registered: list = []
+    async def body(adapter: JDAdapter):
+        await _guard_with_recorder(adapter, reached)
+        await adapter.goto(f"{jd_base}/click_guard.html")
+        context = adapter.page.context
+        async with adapter.page.expect_popup() as info:
+            await adapter.page.evaluate("window.open('https://item.jd.com/100001.html')")
+        safe_popup = await info.value
+        assert safe_popup in adapter._owned_pages
+        pages_before = len(context.pages)
+        # A 204 on the pop-up's first navigation means no window is created.
+        await adapter.page.evaluate("window.open('https://pay.jd.com/popup-test')")
+        await asyncio.sleep(1.0)
+        assert len(context.pages) == pages_before
+        assert all("pay.jd.com" not in page.url for page in context.pages)
+        assert reached == [("GET", "https://item.jd.com/100001.html")]
 
-    class _Page:
+    _run(jd_base, body)
+
+
+def test_review_network_guard_blocks_background_submit_but_not_reads(jd_base: str):
+    reached: list = []
+    submit = "https://trade.jd.com/shopping/order/submitOrder.action"
+    read = "https://trade.jd.com/shopping/dynamic/payAndShip/getAdditShipment.action"
+
+    async def body(adapter: JDAdapter):
+        await _guard_with_recorder(adapter, reached)
+        await adapter.goto(f"{jd_base}/click_guard.html")
+        outcome = await adapter.page.evaluate(
+            """async ([submit, read]) => {
+                const r = {};
+                try { await fetch(submit, {method: 'POST', mode: 'no-cors', body: 'x'}); r.submit = 'sent'; }
+                catch (e) { r.submit = 'blocked'; }
+                try { await fetch(read, {mode: 'no-cors'}); r.read = 'sent'; }
+                catch (e) { r.read = 'blocked'; }
+                return r;
+            }""",
+            [submit, read],
+        )
+        assert outcome == {"submit": "blocked", "read": "sent"}
+        assert reached == [("GET", read)]
+
+    _run(jd_base, body)
+
+
+@pytest.mark.parametrize(
+    "url,expected",
+    [
+        ("https://trade.jd.com/shopping/order/submitOrder.action", True),
+        ("https://trade.jd.com/shopping/order/%73ubmitOrder.action", True),
+        ("https://pcashier.jd.com/cashier/index.action", True),
+        ("https://trade.jd.com/shopping/dynamic/payAndShip/getAdditShipment.action", False),
+        ("https://trade.jd.com/shopping/order/getOrderInfo.action", False),
+        ("https://cart.jd.com/cart.action", False),
+    ],
+)
+def test_is_submit_request(url: str, expected: bool):
+    from step_rl.edge.adapters.jd import is_submit_request
+
+    assert is_submit_request(url) is expected
+
+
+def _fake_open_session(registered: list, events: list):
+    class _Context:
         async def route(self, matcher, handler):
             registered.append((matcher, handler))
 
+    class _Page:
+        def on(self, event, handler):
+            events.append(event)
+
     async def fake_open(self, *, storage_state=None):
         self.page = _Page()
+        self._context = _Context()
 
-    monkeypatch.setattr(jd_mod.BrowserSession, "open_session", fake_open)
+    return fake_open
+
+
+def test_review_open_session_installs_guard_only_in_dry_run(monkeypatch):
+    from step_rl.edge.adapters import jd as jd_mod
+
+    registered: list = []
+    events: list = []
+    monkeypatch.setattr(jd_mod.BrowserSession, "open_session", _fake_open_session(registered, events))
     for allow_submit, expected in ((False, 1), (True, 0)):
         registered.clear()
+        events.clear()
         adapter = JDAdapter(mode="ephemeral", min_action_interval=0, allow_submit=allow_submit)
         asyncio.run(adapter.open_session())
         assert len(registered) == expected
+        assert events == (["popup"] if expected else [])
+        assert adapter._guard_installed is bool(expected)
         if expected:
             assert registered[0][0] is jd_mod.is_dangerous_url
 
 
-def test_review_abort_dangerous_only_aborts_navigations():
+def test_review_close_removes_guard_from_context(monkeypatch):
+    from step_rl.edge.adapters import jd as jd_mod
+
+    removed: list = []
+
+    class _Context:
+        async def unroute(self, matcher, handler):
+            removed.append((matcher, handler))
+
+    async def fake_close(self):
+        self._context = None
+
+    monkeypatch.setattr(jd_mod.BrowserSession, "close", fake_close)
+    adapter = JDAdapter(mode="cdp", min_action_interval=0, allow_cdp=True)
+    adapter._context = _Context()
+    adapter._guard_installed = True
+    asyncio.run(adapter.close())
+    assert removed == [(jd_mod.is_dangerous_url, adapter._block_dangerous)]
+    assert adapter._guard_installed is False
+
+
+class _Req:
+    def __init__(self, *, nav=True, method="GET", url="https://pay.jd.com/x", page=None):
+        self._nav = nav
+        self.method = method
+        self.url = url
+        self._page = page
+
+    def is_navigation_request(self) -> bool:
+        return self._nav
+
+    @property
+    def frame(self):
+        if self._page is None:
+            raise RuntimeError("service worker request has no frame")
+
+        class _Frame:
+            page = self._page
+
+        return _Frame()
+
+
+class _FakePage:
+    def __init__(self, opener=None):
+        self._opener = opener
+
+    async def opener(self):
+        return self._opener
+
+
+class _Route:
+    def __init__(self, request, calls):
+        self.request = request
+        self._calls = calls
+
+    async def fulfill(self, status=None, body=None):
+        self._calls.append(("fulfill", status))
+
+    async def abort(self, code=None):
+        self._calls.append(("abort", code))
+
+    async def fallback(self):
+        self._calls.append(("fallback", None))
+
+
+def test_review_block_dangerous_decisions():
+    adapter = JDAdapter(mode="ephemeral", min_action_interval=0)
     calls: list = []
+    submit = "https://trade.jd.com/shopping/order/submitOrder.action"
+    cases = [
+        _Req(nav=True),
+        _Req(nav=False, method="POST", url=submit),
+        _Req(nav=False, method="GET", url=submit),
+        _Req(nav=False, method="POST", url="https://trade.jd.com/x/payAndShip"),
+    ]
+    for request in cases:
+        asyncio.run(adapter._block_dangerous(_Route(request, calls)))
+    assert calls == [
+        ("fulfill", 204),
+        ("abort", "blockedbyclient"),
+        ("fallback", None),
+        ("fallback", None),
+    ]
 
-    class _Request:
-        def __init__(self, nav: bool):
-            self._nav = nav
 
-        def is_navigation_request(self) -> bool:
-            return self._nav
+def test_review_cdp_guard_only_acts_on_own_pages():
+    adapter = JDAdapter(mode="cdp", min_action_interval=0, allow_cdp=True)
+    own = _FakePage()
+    adapter.page = own
+    adapter._owned_pages = [own]
+    popup = _FakePage(opener=own)
+    user_tab = _FakePage()
+    user_popup = _FakePage(opener=user_tab)
+    calls: list = []
+    for page in (own, popup, user_tab, user_popup, None):
+        asyncio.run(adapter._block_dangerous(_Route(_Req(page=page), calls)))
+    assert calls == [
+        ("fulfill", 204),
+        ("fulfill", 204),
+        ("fallback", None),
+        ("fallback", None),
+        ("fallback", None),
+    ]
 
-    class _Route:
-        def __init__(self, nav: bool):
-            self.request = _Request(nav)
 
-        async def fulfill(self, status=None, body=None):
-            calls.append(("fulfill", status))
+# --------------------------------------------------------------------------
+# Navigation retry for page scripts (_evaluate_with_retry)
+# --------------------------------------------------------------------------
 
-        async def fallback(self):
-            calls.append(("fallback", None))
 
-    asyncio.run(JDAdapter._abort_dangerous(_Route(True)))
-    asyncio.run(JDAdapter._abort_dangerous(_Route(False)))
-    assert calls == [("fulfill", 204), ("fallback", None)]
+class _FlakyPage:
+    def __init__(self, errors, result=None):
+        self._errors = list(errors)
+        self._result = result
+        self.evaluations = 0
+        self.waits = 0
+
+    async def evaluate(self, script, arg=None):
+        self.evaluations += 1
+        if self._errors:
+            raise self._errors.pop(0)
+        return self._result
+
+    async def wait_for_load_state(self, state, timeout=None):
+        self.waits += 1
+        raise TimeoutError("still loading")
+
+
+@pytest.fixture
+def no_retry_sleep(monkeypatch):
+    from step_rl.edge.adapters import jd as jd_mod
+
+    async def instant(_seconds):
+        return None
+
+    monkeypatch.setattr(jd_mod.asyncio, "sleep", instant)
+
+
+def test_retry_recovers_after_context_destroyed(no_retry_sleep):
+    adapter = JDAdapter(mode="ephemeral", min_action_interval=0)
+    adapter.page = _FlakyPage(
+        [RuntimeError("Execution context was destroyed, most likely because of a navigation")],
+        result={"count": 1, "sku": "B"},
+    )
+    result = asyncio.run(adapter._locate("add"))
+    assert result == {"count": 1, "sku": "B"}
+    assert adapter.page.evaluations == 2
+    assert adapter.page.waits == 1
+
+
+def test_retry_non_navigation_error_raises_immediately(no_retry_sleep):
+    adapter = JDAdapter(mode="ephemeral", min_action_interval=0)
+    adapter.page = _FlakyPage([ValueError("syntax error in script")])
+    with pytest.raises(ValueError):
+        asyncio.run(adapter._locate("add"))
+    assert adapter.page.evaluations == 1
+
+
+def test_retry_gives_up_after_four_navigation_failures(no_retry_sleep):
+    adapter = JDAdapter(mode="ephemeral", min_action_interval=0)
+    adapter.page = _FlakyPage([RuntimeError("navigation interrupted")] * 4)
+    with pytest.raises(RuntimeError, match="after navigation retries"):
+        asyncio.run(adapter._locate("add"))
+    assert adapter.page.evaluations == 4
 
 
 # --------------------------------------------------------------------------

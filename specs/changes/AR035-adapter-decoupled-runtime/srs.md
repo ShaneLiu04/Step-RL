@@ -138,7 +138,7 @@
 - AC3.6 Given profile 路径指向一个已存在的普通文件，When `persistent` 模式 `open_session`，Then 抛 `RuntimeError` 且消息包含该路径。
 - AC3.7 Given 设置 `LOCALAPPDATA=X`，When 计算 site=`jd` 的默认 profile 目录，Then 为 `X/StepRL/profiles/jd`；Given 不设 `LOCALAPPDATA`，Then 为 `~/.step_rl/profiles/jd`。
 - AC3.8 Given 模式名 `"foo"`，When 构造会话，Then 抛 `ValueError`。
-- AC3.9 Given `min_action_interval=1.0` 的会话进入限流等待，同时一个每 50ms 计数一次的协程并发运行，When 等待结束，Then 计数 ≥ 15（事件循环未被阻塞）。
+- AC3.9 Given `min_action_interval=1.0` 的会话进入限流等待，同时一个每 50ms 计数一次的协程并发运行，When 等待结束，Then 计数 ≥ 5 且等待时长 ≥ 0.9s（事件循环未被阻塞：阻塞式 `time.sleep` 只会得到 0–1 次计数；阈值取 5 而非理论值约 20，以容忍全量回归时的调度抖动）。
 - AC3.10 Given `ar029_jd_dryrun.py --help`，Then 输出包含 `--browser-mode`、`--cdp-endpoint`、`--profile-dir`，且 `--browser-mode` 默认值为 `persistent`；Given `system.run_remote` 不传 `mode`，Then 适配器以 `mode="persistent"`、`headless=False` 构造；传 `mode="ephemeral"` 时以 `mode="ephemeral"`、`headless=True` 构造（以替身工厂捕获参数断言）。
 - AC3.11 Given `persistent` 模式且未显式指定 `headless`，When 构造会话，Then `headless` 为 `False`；Given `BrowserSession` 不传 `mode`，Then 模式为 `ephemeral`（既有调用方行为不变）。
 
@@ -196,7 +196,7 @@
 | 安全 | CDP 端点 | 非本机主机 100% 拒绝 | AC3.2 |
 | 安全 | 用户浏览器 | cdp 模式关闭会话后 Edge 进程存活 | AC3.4 |
 | 安全 | 不可逆动作 | dry-run 下危险点击 / 导航 100% 拒绝 | AC4.11、AC4.12 + `submit_order` 仍抛 `PermissionError` |
-| 并发 | 限流不阻塞 | 1.0s 限流期间 50ms 周期协程计数 ≥ 15 | AC3.9 |
+| 并发 | 限流不阻塞 | 1.0s 限流期间 50ms 周期协程计数 ≥ 5（阻塞时为 0–1） | AC3.9 |
 
 ## 5. 约束与假设
 

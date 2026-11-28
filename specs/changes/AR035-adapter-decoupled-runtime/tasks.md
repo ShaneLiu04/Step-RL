@@ -102,3 +102,17 @@
   - `jd.py` 83.1%：未覆盖行均为既有只读函数（`search`、`product_links`、`read_cart`、`order_status`、页面类型分支、`auth_hooks`）与 `locator.evaluate` 异常兜底；F4 新增 / 修改函数判定全部覆盖
 - 回归：`pytest tests` 514 passed / 3 skipped；ruff（--no-cache）通过；unified 30/30、0 LLM；privacy-scan CLEAN
 - 审查代理：独立合规审查子 Agent
+### 2026-11-28 审查记录
+
+- 审查结果：PASS（第 2 轮）
+- S 维度：全部通过（S4 第 1 轮缺口已补测）
+- D 维度：全部通过（D2 / D4 偏离已修复或已记录）
+- C 维度：全部通过（C3 `ruff --no-cache` 通过）
+- 第 2 轮遗留 Minor（用户 2026-11-28 指示“一口气做完所有优化”，已全部修复）：
+  - 网络兜底覆盖弹出页与非 GET 提交请求：改为 `context.route` + 页面归属判断（cdp 只作用于本会话页面及其弹出页，`close` 时 `unroute`）；导航 204、非 GET 提交 abort、后台 GET 放行（`is_submit_request`）；实测 204 时浏览器不创建支付弹窗
+  - srs AC3.9 / §4 阈值同步为 ≥ 5 并写明理由
+  - `_evaluate_with_retry` 导航重试补 3 个用例（恢复 / 非导航异常立即上抛 / 4 次后放弃）
+  - design §4.2.1(e)、§4.2.2、§4.3.6 与 §7 D8–D10 同步；组件详设 §6.4 同步
+- 覆盖率：`catalog_registry.py` 100%、`backend.py` 100%、`session.py` 90.6%、`jd.py` 86.5%（未覆盖行均为 AR035 之前的既有代码，护栏与重试分支全覆盖）
+- 回归：`pytest tests` 527 passed / 3 skipped；ruff --no-cache 通过；unified 30/30、0 LLM；privacy-scan CLEAN
+- 审查代理：独立合规审查子 Agent

@@ -366,9 +366,15 @@ if (action == goto?) then (是)
 endif
 if (action == click 且有 element?) then (是)
   :locator = [data-eid=eid]，count != 1 → 失败;
-  :读取 name / innerText / value / aria-label;
-  if (任一包含 DANGEROUS 任一词?) then (是)
+  :_JD_CLICK_TARGET_JS 读取可访问名集合
+   （aria-labelledby 引用文本、aria-label / title / alt、innerText、value、
+    子孙 alt / aria-label / title）与点击目标 URL（所在链接 href、表单 action / formaction）;
+  if (任一名称包含 DANGEROUS 任一词?) then (是)
     :ActionResult(False, "blocked dangerous action in dry-run")（不点击）;
+    stop
+  endif
+  if (任一目标 URL 满足 is_dangerous_url?) then (是)
+    :ActionResult(False, "blocked dangerous link target in dry-run")（不点击）;
     stop
   endif
   :await _rate_limit(); click; settle;
@@ -378,6 +384,17 @@ endif
 stop
 @enduml
 ```
+
+**网络层兜底（dry-run，`open_session` 安装，`close` 移除）**：`context.route(is_dangerous_url, _block_dangerous)` 覆盖整个上下文（含脚本 `window.open` 弹出页）。处理规则：
+
+| 请求 | 处理 |
+| --- | --- |
+| 非本会话页面发出（仅 cdp 模式：请求所在页面及其 opener 都不在 `_owned_pages` 中） | `fallback`，不干预用户标签页 |
+| 导航请求 | `fulfill(204)`：取消导航并保持当前文档（`abort` 会留下 chrome-error 页）；弹出页首个导航被 204 时浏览器不创建窗口 |
+| 非 GET 且 `is_submit_request`（支付主机，或 trade 主机路径含 `submit`） | `abort("blockedbyclient")` |
+| 其余（如结算页读取支付方式的后台 GET） | `fallback`，保证 dry-run 页面正常渲染 |
+
+本会话页面的 `popup` 事件把弹出页登记到 `_owned_pages`，cdp 模式关闭时一并关闭。
 
 ### 4.2.2 流程说明
 
@@ -399,8 +416,9 @@ stop
 | cdp 未开开关 / 非本机端点 / 连接失败 | `PermissionError` / `ValueError` / `RuntimeError`，前两者不启动 Playwright；连接失败时先 `pw.stop()` 再抛 | AC3.1–3.3 |
 | profile 路径是文件 / 不可写 | `RuntimeError(含路径)`，不启动 Playwright | AC3.6 |
 | JD 候选数 ≠ 1 / SKU 缺失 | `RuntimeError(原因)`，零动作 | AC4.2、4.4、4.6、4.13、4.14 |
-| JD 危险点击 / 导航 | `ActionResult(False, ...)`，不执行 | AC4.11、4.12 |
-| JD 页面导航中执行脚本（上下文销毁） | 沿用 `_evaluate_observe` 的 4 次重试；定位脚本同样包重试 | — |
+| JD 危险点击 / 导航 | `ActionResult(False, ...)`，不执行；直接 `goto` 危险 URL → `PermissionError`；漏网的导航 / 提交请求由网络层兜底取消 | AC4.11、4.12 |
+| JD 页面导航中执行脚本（上下文销毁） | `_evaluate_with_retry`：观察、信号、定位三类脚本统一最多 4 次，非导航类异常立即上抛 | — |
+| JD 信号脚本失败 | `has_submit=None` 并记录 `signals_error`；`verify_checkout_dryrun` 的 `no_submit` 仅在 `has_submit is False` 时成立 | AC4.7 |
 | 网络超时（真实站点） | Playwright 超时异常上抛；`run_remote` 捕获后 `ok=False` 记录错误（现状） | — |
 
 **已知风险**
@@ -497,13 +515,13 @@ async def run_remote(self, site: str, query: str, *, mode: str = "persistent",
 | --- | --- |
 | `set_cart_quantity(quantity, sku=None)` | 指定 SKU 行内唯一数量输入；未指定且行数 ≠ 1 零动作失败 |
 | `remove_from_cart(sku=None)` | 指定 SKU 行内唯一删除控件（名称含“删除 / 移除”，且不含“选中 / 清空 / 批量”） |
-| `add_to_cart(quantity=1)` | 主区唯一“加入购物车”；`quantity>1` 先取 SKU（按钮最近的 SKU 祖先 → 页面主购买区 SKU → URL `item.jd.com/<sku>.html`），取不到在点击前失败；点击后 `goto(CART_URL)` 再 `set_cart_quantity(quantity, sku)` |
+| `add_to_cart(quantity=1)` | 主区唯一“加入购物车”；`quantity>1` 先取 SKU（按钮最近的 SKU 祖先 → 页面主购买区 SKU，即页面上唯一的非推荐 / 广告区 SKU 值 → URL `item.jd.com/<sku>.html`），取不到在点击前失败；点击后 `goto(CART_URL)` 再 `set_cart_quantity(quantity, sku)` |
 | `open_checkout()` | 主区唯一名称以“去结算”开头的可点击元素 |
 | `observe()` | `signals.has_submit` / `signals.amount` 来自 `_JD_SIGNALS_JS`；`revision` = sha256(url + role/name/value 序列)[:16] |
 | `read_orders()` | `order_ids` = `ORDER_LABEL_RE.findall(text)` |
 | `execute(action)` | 见 4.2.1(e) |
 
-常量：`SKU_ATTRS = ("data-sku", "data-skuid")`；`SUBMIT_PREFIXES = ("提交订单", "立即购买", "去支付", "确认支付", "立即支付")`；`ORDER_LABEL_RE = re.compile(r"订单号\s*[:：]?\s*(\d+)")`；`CART_URL = "https://cart.jd.com/cart.action"`（类属性，测试可覆盖）；`is_dangerous_url(url)`：主机为 `pay.jd.com` / `cashier.jd.com`，或主机为 `trade.jd.com` 且路径（小写）含 `submit` / `pay` / `cashier`。既有 `extract_amount`（取最后一个金额）保留以兼容既有测试，新增 `first_amount(text)` 供总额区域使用。
+常量：`SKU_ATTRS = ("data-sku", "data-skuid")`；`SUBMIT_PREFIXES = ("提交订单", "立即购买", "去支付", "确认支付", "立即支付")`；`ORDER_LABEL_RE = re.compile(r"订单号\s*[:：]?\s*(\d+)")`；`CART_URL = "https://cart.jd.com/cart.action"`（类属性，测试可覆盖）；`PAY_HOSTS = ("pay.jd.com", "cashier.jd.com", "pcashier.jd.com")`；`is_dangerous_url(url)`：主机为 `PAY_HOSTS` 之一或其子域，或主机为 `trade.jd.com`（含子域）且 `unquote` 后的小写路径含 `submit` / `pay` / `cashier`；`is_submit_request(url)`：支付主机，或 trade 主机路径含 `submit`（网络层拦截非 GET 请求用）。既有 `extract_amount`（取最后一个金额）保留以兼容既有测试，新增 `first_amount(text)` 供总额区域使用。
 
 ## 4.4 代码设计（必要）
 
@@ -644,3 +662,6 @@ note bottom of REG : 不导入任何 step_rl.edge 模块
 | D5 | JD 写操作由页内脚本标记唯一候选，Python 只对标记元素动作 | Playwright `get_by_role` 链式过滤 | 推荐区祖先判断、SKU 最外层行、可见性规则需遍历祖先，页内脚本一次完成且可返回候选数作为零动作失败依据 |
 | D6 | 推荐区英文 `ad` 整词匹配 | srs 子串正则 | 子串会误伤 `btn-addcart` 导致主按钮被排除；整词匹配保持“排除推荐 / 广告区”原意 |
 | D7 | 保留 `extract_amount`（取最后一个），新增 `first_amount` | 直接改 `extract_amount` | 既有 `test_edge_adapters` 断言零修改（AC2.2 精神） |
+| D8 | dry-run 增加上下文级网络兜底，导航以 204 取消，非 GET 提交请求 abort；cdp 下按页面归属过滤并在 `close` 时 `unroute` | 仅名称 / URL 拦截；`page.route`；全部请求 abort | 名称拦截无法覆盖脚本跳转与 `window.open`；`page.route` 管不到弹出页；后台 GET 全拦会破坏结算页渲染；归属过滤保证不干预用户标签页（review 第 1–2 轮） |
+| D9 | 点击拦截读取完整可访问名集合与点击目标 URL | 仅 aria-label / innerText / value / title | `aria-labelledby`、图标按钮 alt、`input[type=image]` 与指向支付页的无害文案链接均可绕过旧规则（review 第 1 轮） |
+| D10 | 信号脚本失败时 `has_submit=None`（未知） | 吞异常返回 False | False 会让 `no_submit` 误判为成立，违背“安全方向失败”原则（review 第 1 轮） |

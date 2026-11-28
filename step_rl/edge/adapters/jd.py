@@ -10,6 +10,7 @@ import asyncio
 import hashlib
 import os
 import re
+from contextlib import suppress
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 from urllib.parse import quote, unquote, urlparse
@@ -183,6 +184,18 @@ def is_dangerous_url(url: str) -> bool:
     )
 
 
+def is_submit_request(url: str) -> bool:
+    """Order-submit / pay endpoints; background GETs (e.g. payment-method
+    lists on the checkout page) stay allowed so the dry-run page renders."""
+
+    parsed = urlparse(url or "")
+    host = (parsed.hostname or "").lower()
+    if any(host == pay or host.endswith("." + pay) for pay in PAY_HOSTS):
+        return True
+    path = unquote(parsed.path).lower()
+    return (host == "trade.jd.com" or host.endswith(".trade.jd.com")) and "submit" in path
+
+
 def first_amount(text: str) -> Optional[float]:
     match = AMOUNT_RE.search((text or "").replace(",", ""))
     return float(match.group(1)) if match else None
@@ -255,6 +268,7 @@ class JDAdapter(BrowserSession):
         self.max_amount = max_amount
         self.allow_submit = allow_submit
         self.current_text = ""
+        self._guard_installed = False
 
     async def open_session(
         self,
@@ -264,20 +278,51 @@ class JDAdapter(BrowserSession):
     ) -> None:
         await super().open_session(storage_state=storage_state)
         if not self.allow_submit:
-            # Network-level backstop: links, form posts and script redirects to
-            # submit / pay pages are aborted even if a click slipped through.
-            await self.page.route(is_dangerous_url, self._abort_dangerous)
+            # Network-level backstop on the whole context, so pop-ups opened by
+            # script are covered too.  In cdp mode the context is the user's:
+            # the handler only acts on this session's pages (see _owns_request)
+            # and is removed again in close().
+            self.page.on("popup", self._adopt_popup)
+            await self._context.route(is_dangerous_url, self._block_dangerous)
+            self._guard_installed = True
         if manual_login:
             await self.goto("https://www.jd.com/")
 
-    @staticmethod
-    async def _abort_dangerous(route: Any) -> None:
-        # 204 No Content cancels a navigation and keeps the current document,
-        # whereas abort() would leave the tab on a chrome-error page.
-        if route.request.is_navigation_request():
+    def _adopt_popup(self, popup: Any) -> None:
+        if popup not in self._owned_pages:
+            self._owned_pages.append(popup)
+
+    async def _owns_request(self, request: Any) -> bool:
+        if self.mode != "cdp":
+            return True
+        try:
+            page = request.frame.page
+        except Exception:
+            return False
+        if page in self._owned_pages or page is self.page:
+            return True
+        opener = await page.opener()
+        return opener is not None and (opener in self._owned_pages or opener is self.page)
+
+    async def _block_dangerous(self, route: Any) -> None:
+        request = route.request
+        if not await self._owns_request(request):
+            await route.fallback()
+        elif request.is_navigation_request():
+            # 204 No Content cancels a navigation and keeps the current
+            # document, whereas abort() would leave a chrome-error page.
             await route.fulfill(status=204, body="")
+        elif request.method != "GET" and is_submit_request(request.url):
+            await route.abort("blockedbyclient")
         else:
             await route.fallback()
+
+    async def close(self) -> None:
+        if self._guard_installed and self._context is not None:
+            with suppress(Exception):
+                await self._context.unroute(is_dangerous_url, self._block_dangerous)
+            self._guard_installed = False
+        await super().close()
 
     async def _evaluate_observe(self):
         return await self._evaluate_with_retry(_OBSERVE_JS)
