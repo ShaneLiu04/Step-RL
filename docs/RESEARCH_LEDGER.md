@@ -19,7 +19,7 @@
 [![Transformers 4.51+](https://img.shields.io/badge/Transformers-4.51+-FFD21E.svg?logo=huggingface&logoColor=black)](https://huggingface.co/docs/transformers)
 [![Playwright](https://img.shields.io/badge/Playwright-1.43+-2EAD33.svg?logo=playwright&logoColor=white)](https://playwright.dev/)
 [![Tests](https://img.shields.io/badge/Edge%20Tests-186%20Passing-22C55E.svg)](../tests/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-16A34A.svg)](../LICENSE)
+[![License: PolyForm Strict 1.0.0](https://img.shields.io/badge/License-PolyForm%20Strict%201.0.0-d73a49.svg)](../LICENSE)
 
 > 面向自进化：能力门控发现未覆盖任务 → 真实 LLM 兜底成功一次 → 轨迹自动归纳为参数化技能 → 此后同类任务 **0 LLM**。  
 > 移除任务：归纳前**未覆盖**，归纳后 **3/3**（跨商品/跨布局 + ID churn），0 prompt tokens；  
@@ -1739,7 +1739,7 @@ L4/L5 的 Step-GRPO 训练使用相同专家前缀到达结算页；Sparse 与 V
 }
 ```
 
-本项目基于 [MIT License](../LICENSE) 开源。
+本项目采用 [PolyForm Strict License 1.0.0](../LICENSE)：源码公开可读，仅限非商业使用，禁止分发与衍生作品，禁止剽窃。详见 [README · 许可证](../README.md#许可证源码公开禁止商用禁止剽窃) 与 [NOTICE](../NOTICE)。
 
 ---
 

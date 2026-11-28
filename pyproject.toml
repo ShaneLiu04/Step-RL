@@ -7,12 +7,12 @@ name = "step-rl"
 dynamic = ["version"]
 description = "Verifier-driven edge web agent: compiled skills, transactional runtime and step-level RL, operated from Step-RL Studio"
 readme = "README.md"
-license = { text = "MIT" }
+license = { text = "PolyForm-Strict-1.0.0" }
 requires-python = ">=3.10"
 keywords = ["web-agent", "reinforcement-learning", "playwright", "verifier", "edge-ai"]
 classifiers = [
     "Programming Language :: Python :: 3",
-    "License :: OSI Approved :: MIT License",
+    "License :: Other/Proprietary License",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
 ]
 # Deterministic runtime + Studio: no torch, no GPU.

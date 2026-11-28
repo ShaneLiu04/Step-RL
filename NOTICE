@@ -1,0 +1,26 @@
+Step-RL
+Required Notice: Copyright (c) 2026 Shane Liu (https://github.com/ShaneLiu04/Step-RL)
+
+This software is licensed under the PolyForm Strict License 1.0.0.
+See the LICENSE file for the full terms.
+
+- Noncommercial use only. Commercial use of any kind requires a separate
+  written license from the copyright holder.
+- No distribution and no changes or new works based on the software. You may
+  not republish, mirror, repackage, or relicense this code, its documentation,
+  figures, demo assets, or experiment data, in whole or in part, outside the
+  rights granted by the license or by applicable law (for example fair use).
+- No plagiarism. Presenting this work, or any part of it, as your own (in
+  papers, theses, coursework, competitions, products, or portfolios) is not a
+  permitted use. Academic discussion must cite the project.
+- Contributions: as an additional permission, the copyright holder allows
+  forking this repository and making changes solely to submit issues or pull
+  requests back to it. Submitting a pull request confirms the contribution is
+  your original work and grants the copyright holder the right to use, modify,
+  and relicense it under any terms, including commercial ones.
+- Third-party dependencies (Playwright, FastAPI, Transformers, PEFT, TRL, Qwen
+  and others) keep their own licenses; they are installed separately and are
+  not covered by this notice.
+
+Commercial licensing or any use beyond these terms: contact the copyright
+holder through https://github.com/ShaneLiu04/Step-RL.
