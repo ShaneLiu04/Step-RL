@@ -27,8 +27,11 @@ jobs:
       - name: Studio front end parses
         run: |
           node --check step_rl/console/static/app.js
+          node --check step_rl/console/static/txn.js
           node --check scripts/showcase/cdp.mjs
-
+      - name: Core installs with zero third-party packages (AR038)
+        run: |
+          python -c "import step_rl.txn as t; print(len(t.__all__), 'names, standard library only')"
   test:
     name: pytest · py${{ matrix.python-version }}
     needs: gate

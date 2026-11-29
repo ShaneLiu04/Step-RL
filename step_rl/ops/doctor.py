@@ -24,7 +24,7 @@ from ..paths import PACKAGE, data_dir, is_repository, source_root
 
 EXTRAS = {
     "browser": ("playwright",),
-    "studio": ("fastapi", "uvicorn", "pydantic", "yaml"),
+    "studio": ("fastapi", "uvicorn", "pydantic"),
 }
 
 _BROWSER_PATHS = {
@@ -83,7 +83,7 @@ def check_studio() -> Check:
     if missing:
         return Check("studio deps", "warn", "missing: " + ", ".join(missing),
                      f"optional, for `step-rl studio`: {install_hint('studio')}")
-    return Check("studio deps", "ok", "fastapi · uvicorn · pydantic · pyyaml")
+    return Check("studio deps", "ok", "fastapi · uvicorn · pydantic")
 
 
 def check_playwright() -> Check:

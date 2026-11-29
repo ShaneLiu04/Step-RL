@@ -5,11 +5,11 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "step-rl"
 dynamic = ["version"]
-description = "Verifier-driven edge web agent: compiled skills, transactional runtime and step-level RL, operated from Step-RL Studio"
+description = "Verified transactions for browser writes: contracts with frame conditions, a write fence, audit and human hand-off for any browser executor (plus the research code it grew from)"
 readme = "README.md"
 license = { text = "PolyForm-Strict-1.0.0" }
 requires-python = ">=3.10"
-keywords = ["web-agent", "reinforcement-learning", "playwright", "verifier", "edge-ai"]
+keywords = ["browser-automation", "rpa", "web-agent", "transactions", "audit", "playwright", "verifier"]
 classifiers = [
     "Programming Language :: Python :: 3",
     "License :: Other/Proprietary License",

@@ -115,7 +115,18 @@ def save_recording(result: Mapping[str, Any], out: Path) -> Dict[str, Path]:
         "requests": [r.to_dict() for r in result["requests"]],
         "before": result["before"], "after": result["after"],
     }, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
+    _owner_only(raw)
     return {"contract": out, "recording": raw}
+
+
+def _owner_only(path: Path) -> None:
+    """Session files hold live cookies and recordings hold real records: keep them
+    readable by the owner only (a no-op on filesystems without POSIX modes)."""
+
+    try:
+        os.chmod(path, 0o600)
+    except OSError:
+        pass
 
 
 def playwright_capture(page: Any, folder: Path, *, keep: Optional[Callable[[], None]] = None):
@@ -131,6 +142,7 @@ def playwright_capture(page: Any, folder: Path, *, keep: Optional[Callable[[], N
         state = folder / f"{outcome}-{stamp}.session.json"
         await page.screenshot(path=str(shot), full_page=True)
         await page.context.storage_state(path=str(state))
+        _owner_only(state)
         if keep is not None:
             keep()
         return {"screenshot": str(shot), "page_url": page.url, "page_title": await page.title(),

@@ -111,6 +111,55 @@ def test_pyproject_base_install_has_no_dependencies():
         assert extra in text
 
 
+def test_doctor_only_asks_for_what_the_studio_extra_installs(monkeypatch):
+    """A hint must be satisfiable: installing ``[studio]`` has to turn the check green."""
+
+    text = (REPO / "pyproject.toml").read_text(encoding="utf-8")
+    studio = text.split("studio = [", 1)[1].split("]", 1)[0].lower()
+    for module in doctor.EXTRAS["studio"]:
+        assert module in studio, f"doctor requires {module} but the [studio] extra does not install it"
+    # and the Studio app itself imports without anything outside that extra
+    code = "import sys; sys.modules['yaml']=None; sys.modules['torch']=None; import step_rl.console.app"
+    pytest_ok = subprocess.run([sys.executable, "-c", code], cwd=REPO, capture_output=True, text=True, timeout=120)
+    assert pytest_ok.returncode == 0, pytest_ok.stderr[-400:]
+    installed = {"fastapi", "uvicorn", "pydantic"}
+    monkeypatch.setattr(doctor, "_module", lambda name: (name in installed, "x"))
+    assert doctor.check_studio().status == "ok"
+
+
+# -- hand-off artefacts hold live cookies and real records: keep them out of version control ---
+
+
+def test_privacy_scan_flags_a_committed_browser_session(tmp_path):
+    from step_rl.ops.privacy import scan
+
+    fake = {"cookies": [{"name": "sid", "value": "abc", "domain": "app.local"}], "origins": []}  # privacy: allow
+    (tmp_path / "state.json").write_text(json.dumps(fake, indent=1), encoding="utf-8")
+    (tmp_path / "empty.json").write_text(json.dumps({"cookies": [], "origins": []}), encoding="utf-8")
+    kinds = {(f.path, f.kind) for f in scan(tmp_path, terms=[])}
+    assert ("state.json", "browser-session") in kinds
+    assert not any(path == "empty.json" for path, _ in kinds)
+
+
+def test_gitignore_keeps_sessions_and_recordings_out():
+    ignore = (REPO / ".gitignore").read_text(encoding="utf-8").splitlines()
+    for pattern in ("*.session.json", "*.recording.json", "handoffs/"):
+        assert pattern in ignore
+
+
+def test_session_and_recording_files_are_owner_only_on_posix(tmp_path):
+    import os
+
+    from step_rl.ops.txn_tools import _owner_only
+
+    target = tmp_path / "x.session.json"
+    target.write_text("{}", encoding="utf-8")
+    _owner_only(target)
+    _owner_only(tmp_path / "missing.json")  # never raises
+    if os.name == "posix":
+        assert (target.stat().st_mode & 0o077) == 0
+
+
 # -- Ref type drift: "3" from a form vs 3 from an API ---------------------------------------
 
 

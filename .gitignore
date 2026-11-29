@@ -45,6 +45,11 @@ outputs/
 checkpoints/
 trajectories/
 
+# Browser sessions (live cookies) and raw recordings (real records) from hand-offs / `txn record`
+*.session.json
+*.recording.json
+handoffs/
+
 # OS
 .DS_Store
 Thumbs.db

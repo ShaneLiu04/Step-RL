@@ -38,6 +38,8 @@ DETECTORS = [
     ("private-key", re.compile(r"-----BEGIN (?:RSA |EC |DSA |OPENSSH )?PRIVATE KEY-----")),
     ("api-key", re.compile(r"\b(?:sk-[A-Za-z0-9]{32,}|ghp_[A-Za-z0-9]{36}|AKIA[0-9A-Z]{16}|hf_[A-Za-z0-9]{30,}|xox[bp]-[A-Za-z0-9-]{20,})\b")),
     ("url-credential", re.compile(r"\b[a-z][a-z0-9+.-]*://[^/\s:@'\"]+:[^/\s@'\"]{3,}@[\w.-]+")),
+    # A Playwright storage-state file (hand-off sessions) holds live cookies / tokens.
+    ("browser-session", re.compile(r"\"cookies\"\s*:\s*\[(?!\s*\])")),
 ]
 
 
