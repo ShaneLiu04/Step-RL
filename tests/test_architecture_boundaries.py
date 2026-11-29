@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 PKG = Path(__file__).resolve().parents[1] / "step_rl"
-CORE = ("edge", "txn", "refsys", "console", "ops")
+CORE = ("edge", "txn", "refsys", "integrations", "console", "ops")
 RESEARCH = ("training", "reward", "continual", "memory", "monitoring", "environment",
             "evaluation", "inference", "demo", "utils")
 STDLIB_ONLY = ("txn",)

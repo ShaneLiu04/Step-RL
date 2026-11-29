@@ -5,6 +5,7 @@
     step-rl run "<instruction>"           run one task on the real local shop
     step-rl eval [--suite smoke|unified]  regression suite with verifier verdicts
     step-rl txn-eval [--trials N]         verified-transaction experiment (ServiceDesk)
+    step-rl helpdesk-eval [--executor E]  the same layer on unmodified django-helpdesk (AR037)
     step-rl scenarios                     list curated Studio scenarios
     step-rl privacy-scan                  repository privacy gate
 """
@@ -274,6 +275,12 @@ def build_parser() -> argparse.ArgumentParser:
     t.add_argument("--out", default="docs/results")
     t.add_argument("--headed", action="store_true")
     t.set_defaults(fn=cmd_txn_eval)
+
+    from .integrations.django_helpdesk.run import build_parser
+    from .integrations.django_helpdesk.run import run as run_helpdesk_eval
+
+    h = sub.add_parser("helpdesk-eval", help="transaction layer vs unmodified django-helpdesk (AR037)")
+    build_parser(h).set_defaults(fn=run_helpdesk_eval)
 
     sub.add_parser("scenarios", help="list curated Studio scenarios").set_defaults(fn=cmd_scenarios)
 

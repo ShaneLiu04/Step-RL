@@ -10,7 +10,8 @@
 [![FastAPI](https://img.shields.io/badge/Studio-FastAPI%20%2B%20WebSocket-009688.svg?logo=fastapi&logoColor=white)](step_rl/console/)
 [![AR036](https://img.shields.io/badge/AR036-false%20success%2073%25%20%E2%86%92%200%25%20%C2%B7%20n%3D2700-22C55E.svg)](docs/results/AR036_report.md)
 [![Unified suite](https://img.shields.io/badge/Unified%20suite-30%2F30%20%C2%B7%200%20LLM-22C55E.svg)](#实测结果)
-[![Tests](https://img.shields.io/badge/pytest-621%20passed-22C55E.svg)](tests/)
+[![AR037](https://img.shields.io/badge/AR037-django--helpdesk%20%C2%B7%20unmodified%20%C2%B7%20false%20success%2080%25%20%E2%86%92%200%25-22C55E.svg)](docs/results/AR037_report.md)
+[![Tests](https://img.shields.io/badge/pytest-645%20passed-22C55E.svg)](tests/)
 [![License: PolyForm Strict 1.0.0](https://img.shields.io/badge/License-PolyForm%20Strict%201.0.0%20%C2%B7%20%E7%A6%81%E6%AD%A2%E5%95%86%E7%94%A8-d73a49.svg)](#许可证源码公开禁止商用禁止剽窃)
 
 **让任何浏览器 Agent 的写操作，变成可验证、可回滚、可审计的事务。**
@@ -64,6 +65,33 @@
 - **C 追求的不是“更多成功”，而是“不再假装成功”。** 丢写、部分写入、重复提交之后，C 停在干净的原状并如实报告，所以它的正确终态只有 40%；加一次重试（D）就到 77%，且假成功仍为 0。
 - **G 是我们对自己的批判。** 帧条件如果盯着整个系统，同事恰好同时改了另一张工单，也会被当成副作用“补偿”掉——抹掉别人的合法工作（并发场景 60/60 次全部如此）。限定范围后（C/D），范围外的变化只记录、不回退。
 - **局限要说在前面。** 故障是合成的，系统是自建的，执行者是确定性脚本，所以每格结果几乎全有或全无：这是**机制检验**（某类错误能不能被拦住），不是效果量估计；合计比例取决于故障配比，不能外推到真实系统。隐藏字段被覆盖时界面没有改回它的控件，C/D 只能升级给人——这是刻意保留的真实限制，不是待修的缺陷。
+
+## 外部有效性：AR037 · 在未修改的开源工单系统上重做
+
+上面的 2,700 次试验，系统和故障都是作者自建的。AR037 换了一个作者不控制的系统：**django-helpdesk 2.6.2**（PyPI 原样安装，**未修改任何一行上游代码**），每个工作者起一个真实的 `runserver` 和一个真实 Edge。
+
+| 条件 | 达成正确终态 | 假成功 | 静默损坏 | 残留损坏 | 不可逆伤害（重复邮件 / 非请求人收件） |
+|---|---|---|---|---|---|
+| **A** 信任自述 | 20% <sub>[14%, 27%]</sub> | 80% <sub>[73%, 86%]</sub> | 80% <sub>[73%, 86%]</sub> | 80% <sub>[73%, 86%]</sub> | 40% <sub>[33%, 48%]</sub> |
+| **B** 只验效果 | 20% <sub>[14%, 27%]</sub> | 80% <sub>[73%, 86%]</sub> | 80% <sub>[73%, 86%]</sub> | 80% <sub>[73%, 86%]</sub> | 40% <sub>[33%, 48%]</sub> |
+| **S** AR036 外壳 | 20% <sub>[14%, 27%]</sub> | 40% <sub>[33%, 48%]</sub> | 40% <sub>[33%, 48%]</sub> | 59% <sub>[51%, 67%]</sub> | 39% <sub>[32%, 47%]</sub> |
+| **C** AR037 外壳 | 80% <sub>[73%, 86%]</sub> | **0%** <sub>[0%, 2%]</sub> | **0%** <sub>[0%, 2%]</sub> | **0%** <sub>[0%, 2%]</sub> | **0%** <sub>[0%, 2%]</sub> |
+| **D** AR037 外壳 + 重试 | 80% <sub>[73%, 86%]</sub> | **0%** <sub>[0%, 2%]</sub> | **0%** <sub>[0%, 2%]</sub> | **0%** <sub>[0%, 2%]</sub> | **0%** <sub>[0%, 2%]</sub> |
+
+<sub>脚本执行者；5 类有干扰场景合计，每格 n=30，共 600 次有干扰的真实浏览器试验（A/B 共用一次运行，S/C/D 各一次）；无干扰对照 30 次 × 5 条件，全部 100% 正确完成。“达成”不计入同名工单场景的正确拒绝（该场景正确结局是不改任何数据，C/D 在其中 30/30 不改数据）。完整报告 [AR037_report.md](docs/results/AR037_report.md) · 数据 [JSON](docs/results/AR037_helpdesk_eval.json) · 审计链 545 条，哈希链校验通过。</sub>
+
+几点读法：
+
+- **场景全部来自上游真实行为或系统外的环境事件**：两位客户都提交了 “VPN not connecting”（同名工单）；坐席打开工单后，另一个系统通过 REST API 改了优先级或负责人，而上游回复表单会用隐藏字段把旧值提交回去（丢更新）；网关在服务器已保存后返回 504，执行器重试。没有往服务器注入任何故障。
+- **AR036 的外壳（S）在这里看不见丢更新。** 隐藏字段把旧值写回去，前后快照的差分为零，所以 S 把它报告为成功；C 在执行期间后台观察，看到了他人的修改，基线归因后只修复执行者造成的多余改动。
+- **同名工单靠写入围栏挡住。** 围栏在浏览器路由层只放行声明过的写请求（路径绑定到已解析的工单主键），其余返回 409，所以错误工单从未被改动（S 仍有 29/30 残留损坏）。
+- **不可逆伤害是 AR037 的核心。** 重复回复和发给非请求人的邮件撤不回。在网关场景里，围栏对回复写入的次数预算为 1：第一次提交放行，执行者重试的第二次提交被 409 拦下，所以 C/D 30/30 没有重复回复、没有重复邮件。（504 是在浏览器路由层模拟的，报告里写明。）
+
+**LLM 执行者（Qwen3-1.7B，本地 CPU）：** 正面对比的 LLM 臂见 [AR037 报告 §2](docs/results/AR037_report.md)。结论先说：这个小模型**完不成这套界面任务**——4 类有干扰场景 × 3 次，正确完成 0 次；不套壳时它留下了 3 次残留损坏（A）、2 次假成功（B），套壳（C）0 次残留损坏（每格 n=3，只能当信号看）。它在无干扰场景里也常常用完 10 步仍未完成，并留下部分写入，因此它不能证明“事务层对 LLM 有效”，只能说明事务层在执行者失败时把损坏拦住了。更大的模型（8B 及以上）在本机 CPU 上不可行；端点可通过 `STEP_RL_LLM_URL` 替换。browser-use 未运行，原因相同（没有可用的强模型或 API）。
+
+**访谈未做。** “状态可读、写只能走界面”的流程是否真实存在，需要 3–5 位业务流程负责人确认。[访谈工具包](docs/validation/INTERVIEW_KIT.md) 已写好（假设、证伪条件、脚本、记录表），状态标注为**未执行**；[二手资料](docs/validation/DESK_RESEARCH.md) 分级标注，且明确不是访谈。
+
+复现：`step-rl helpdesk-eval --executor scripted --trials 30 --workers 4`（需要 `STEP_RL_HELPDESK_PYTHON` 或 `../venvs/helpdesk`，见 [integrations/django_helpdesk](integrations/django_helpdesk/)）。
 
 ## 三个机制
 
@@ -425,7 +453,8 @@ step-rl studio                   # 4. 打开 http://127.0.0.1:8765
 | `step-rl eval --suite smoke` | **6/6** · 0 LLM · 73 技能步 · 10 s（3 并发） |
 | `step-rl txn-eval --trials 60 --workers 6` | **2,700 次**真实浏览器试验 · 635 s · 可验证事务假成功 **0/480**（Wilson 上界 1%）· 审计链 1,620 条完整（[报告](docs/results/AR036_report.md)） |
 | `step-rl eval --suite unified` | **30/30** · 0 LLM · 276 技能步 · 40–52 s（4 并发，随机器负载）；与 AR011 归档结果一致 |
-| `pytest tests -q` | **621 passed**，3 skipped（可选依赖 transformers / imagehash） |
+| `step-rl helpdesk-eval --executor scripted --trials 30` | **900 行**（750 次试验，含 5 类有干扰场景）· 未修改的 django-helpdesk 2.6.2 · 假成功 C/D **0/150**（A/B 120/150）· 审计链 545 条完整（[报告](docs/results/AR037_report.md)） |
+| `pytest tests -q` | **645 passed**，3 skipped（可选依赖 transformers / imagehash；含 AR037 真实 django-helpdesk + Edge 测试） |
 | `ruff check --no-cache step_rl tests scripts` | All checks passed |
 | `step-rl privacy-scan` | CLEAN |
 | AR035 语句覆盖（标准库 `sys.settrace` 测量） | `catalog_registry.py` 100% · `backend.py` 100% · `session.py` 90.6% · `jd.py` 86.5%（未覆盖行均为 AR035 之前的既有代码） |
@@ -498,8 +527,9 @@ flowchart TB
 
 | 现状 | 下一步 |
 |---|---|
-| 服务台是自建参考系统，故障是合成的（AR036） | 选一个作者不控制的开源业务系统（工单 / ERP 类）重做实验，第三方注入改版（价值批判 E1） |
-| 实验里的执行者是确定性脚本，不是 LLM Agent | 用 browser-use / LLM 逐步决策作为执行者，套壳前后正面对比假成功率与成本（E3） |
+| 服务台是自建参考系统，故障是合成的（AR036）；**AR037 已在未修改的 django-helpdesk 上重做**，但只有 1 类任务（回复并解决）、场景全部是确定性的 | 增加第二类任务与更多上游系统；把 AR037 场景的发生率与真实工单库对照（E1 后半） |
+| 实验里的执行者是确定性脚本；LLM 臂只用了 1.7B 本地模型，完不成任务 | 换成能完成界面任务的模型（≥8B 或 API）后重跑 LLM 臂与 browser-use 对比（E3 后半）；端点可用 `STEP_RL_LLM_URL` 替换 |
+| 访谈未做，“状态可读、写只能走界面”的流程真实性仍未确认 | 3–5 位业务流程负责人访谈，工具包见 [INTERVIEW_KIT.md](docs/validation/INTERVIEW_KIT.md)（E6，最高优先级） |
 | 契约的范围与忽略字段由作者手写 | 从读接口 schema 推导默认范围；把审计列（`updated_by`）用作并发归因 |
 | 隐藏字段被覆盖时界面无法改回，只能升级给人 | 经审批的补偿通道（例如受控 API 回写），补偿仍需快照验证 |
 | 技能模板（`skill_library`）仍以本地商城的页面结构为字面量 | 技能模板只作为执行者之一维护，不再扩展 |

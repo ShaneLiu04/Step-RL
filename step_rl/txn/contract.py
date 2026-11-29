@@ -84,6 +84,16 @@ Effect = Union[Created, Updated, Deleted]
 
 
 @dataclass(frozen=True)
+class Write:
+    """A mutating request the executor may send: ``path`` is a template over the
+    bindings (``/items/{item}/update/``) and may be used ``count`` times."""
+
+    path: str
+    method: str = "POST"
+    count: int = 1
+
+
+@dataclass(frozen=True)
 class Scope:
     """Records the frame condition watches.  Changes elsewhere are *foreign*:
     reported, never treated as ours and never compensated (other writers exist)."""
@@ -110,6 +120,7 @@ class Verdict:
     violations: List[Violation]
     delta: Delta
     foreign: Delta = field(default_factory=Delta)
+    excess: Delta = field(default_factory=Delta)  # changes no effect explains (incl. duplicates)
 
     def kinds(self) -> Set[str]:
         return {v.kind for v in self.violations}
@@ -136,6 +147,7 @@ class Contract:
     ignore: Sequence[str] = ()
     strict_frame: bool = True
     scope: Sequence[Scope] = ()  # empty: the whole snapshot is ours
+    writes: Sequence[Write] = ()  # what a WriteFence lets through; empty: no fence
 
     def split(self, before: Snapshot, after: Snapshot) -> Tuple[Delta, Delta]:
         """``(watched, foreign)`` changes between two snapshots."""
@@ -187,6 +199,7 @@ class Contract:
         violations: List[Violation] = []
         explained_fields: Set[Tuple[str, str, str]] = set()
         explained_rows: Set[Tuple[str, str, str]] = set()
+        duplicates: Set[Tuple[str, str]] = set()
 
         for effect in self.effects:
             label = _describe(effect)
@@ -203,6 +216,7 @@ class Contract:
                 if len(hits) > effect.count and self.strict_frame:
                     for pk in hits[effect.count:]:
                         explained_rows.add(("created", effect.collection, pk))
+                        duplicates.add((effect.collection, pk))
                         violations.append(Violation("duplicate", effect.collection, pk,
                                                     f"{label}: {len(hits)} created, {effect.count} expected"))
                     continue
@@ -240,10 +254,27 @@ class Contract:
             else:
                 satisfied.append(label)
 
+        excess = Delta()
         if self.strict_frame:
             violations.extend(self._collateral(delta, explained_rows, explained_fields))
+            excess = self._excess(delta, explained_rows, explained_fields, duplicates)
         return Verdict(ok=not violations, satisfied=satisfied, violations=violations, delta=delta,
-                       foreign=foreign)
+                       foreign=foreign, excess=excess)
+
+    @staticmethod
+    def _excess(delta: Delta, rows: Set[Tuple[str, str, str]], fields: Set[Tuple[str, str, str]],
+                duplicates: Set[Tuple[str, str]]) -> Delta:
+        excess = Delta()
+        for kind, collection, pk, changed in delta.changes():
+            if kind in ("created", "deleted"):
+                if (kind, collection, pk) not in rows or (collection, pk) in duplicates:
+                    source = delta.created if kind == "created" else delta.deleted
+                    getattr(excess, kind).setdefault(collection, {})[pk] = source[collection][pk]
+                continue
+            extra = {name: change for name, change in changed.items() if (collection, pk, name) not in fields}
+            if extra:
+                excess.updated.setdefault(collection, {})[pk] = extra
+        return excess
 
     @staticmethod
     def _collateral(delta: Delta, rows: Set[Tuple[str, str, str]],
