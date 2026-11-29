@@ -1,0 +1,2568 @@
+{
+ "seed": 7,
+ "seconds": 773,
+ "by_module": {
+  "snapshot": {
+   "killed": 6,
+   "survived": 0,
+   "timeout": 0,
+   "broken": 0
+  },
+  "plan": {
+   "killed": 23,
+   "survived": 0,
+   "timeout": 0,
+   "broken": 0
+  },
+  "contract": {
+   "killed": 69,
+   "survived": 0,
+   "timeout": 3,
+   "broken": 0
+  },
+  "fence": {
+   "killed": 26,
+   "survived": 0,
+   "timeout": 4,
+   "broken": 0
+  },
+  "transaction": {
+   "killed": 55,
+   "survived": 0,
+   "timeout": 1,
+   "broken": 0
+  },
+  "handoff": {
+   "killed": 36,
+   "survived": 0,
+   "timeout": 3,
+   "broken": 0
+  },
+  "record": {
+   "killed": 67,
+   "survived": 0,
+   "timeout": 9,
+   "broken": 0
+  },
+  "audit": {
+   "killed": 11,
+   "survived": 0,
+   "timeout": 1,
+   "broken": 0
+  }
+ },
+ "mutants": [
+  {
+   "module": "snapshot",
+   "line": 26,
+   "kind": "0|NotIn->In",
+   "source_line": "if key not in record:",
+   "status": "killed",
+   "seconds": 2.7
+  },
+  {
+   "module": "snapshot",
+   "line": 34,
+   "kind": "1|True->False",
+   "source_line": "payload = json.dumps(snapshot, sort_keys=True, ensure_ascii=False, default=str)",
+   "status": "killed",
+   "seconds": 12.1
+  },
+  {
+   "module": "snapshot",
+   "line": 34,
+   "kind": "2|False->True",
+   "source_line": "payload = json.dumps(snapshot, sort_keys=True, ensure_ascii=False, default=str)",
+   "status": "killed",
+   "seconds": 12.3
+  },
+  {
+   "module": "snapshot",
+   "line": 46,
+   "kind": "3|and<->or",
+   "source_line": "return not (self.created or self.deleted or self.updated)",
+   "status": "killed",
+   "seconds": 3.1
+  },
+  {
+   "module": "snapshot",
+   "line": 46,
+   "kind": "4|drop not",
+   "source_line": "return not (self.created or self.deleted or self.updated)",
+   "status": "killed",
+   "seconds": 2.7
+  },
+  {
+   "module": "snapshot",
+   "line": 86,
+   "kind": "5|NotEq->Eq",
+   "source_line": "if old.get(name) != new.get(name)",
+   "status": "killed",
+   "seconds": 2.7
+  },
+  {
+   "module": "plan",
+   "line": 42,
+   "kind": "0|NotEq->Eq",
+   "source_line": "return self.phase != RESOLVE and bool(self.scope)",
+   "status": "killed",
+   "seconds": 4.3
+  },
+  {
+   "module": "plan",
+   "line": 42,
+   "kind": "1|and<->or",
+   "source_line": "return self.phase != RESOLVE and bool(self.scope)",
+   "status": "killed",
+   "seconds": 11.0
+  },
+  {
+   "module": "plan",
+   "line": 58,
+   "kind": "2|Eq->NotEq",
+   "source_line": "if name == collection:",
+   "status": "killed",
+   "seconds": 3.1
+  },
+  {
+   "module": "plan",
+   "line": 60,
+   "kind": "3|drop not",
+   "source_line": "if not callable(v) and not isinstance(v, Ref) and v is not _UNBOUND})",
+   "status": "killed",
+   "seconds": 3.1
+  },
+  {
+   "module": "plan",
+   "line": 60,
+   "kind": "4|drop not",
+   "source_line": "if not callable(v) and not isinstance(v, Ref) and v is not _UNBOUND})",
+   "status": "killed",
+   "seconds": 3.1
+  },
+  {
+   "module": "plan",
+   "line": 60,
+   "kind": "5|IsNot->Is",
+   "source_line": "if not callable(v) and not isinstance(v, Ref) and v is not _UNBOUND})",
+   "status": "killed",
+   "seconds": 3.0
+  },
+  {
+   "module": "plan",
+   "line": 60,
+   "kind": "6|and<->or",
+   "source_line": "if not callable(v) and not isinstance(v, Ref) and v is not _UNBOUND})",
+   "status": "killed",
+   "seconds": 11.0
+  },
+  {
+   "module": "plan",
+   "line": 68,
+   "kind": "7|Eq->NotEq",
+   "source_line": "rules = [where for c, where in self.rules() if c == collection]",
+   "status": "killed",
+   "seconds": 3.2
+  },
+  {
+   "module": "plan",
+   "line": 69,
+   "kind": "8|drop not",
+   "source_line": "if not rules:",
+   "status": "killed",
+   "seconds": 3.2
+  },
+  {
+   "module": "plan",
+   "line": 73,
+   "kind": "9|Is->IsNot",
+   "source_line": "if value is None or callable(value) or value is _UNBOUND:",
+   "status": "killed",
+   "seconds": 3.2
+  },
+  {
+   "module": "plan",
+   "line": 73,
+   "kind": "10|Is->IsNot",
+   "source_line": "if value is None or callable(value) or value is _UNBOUND:",
+   "status": "killed",
+   "seconds": 3.1
+  },
+  {
+   "module": "plan",
+   "line": 73,
+   "kind": "11|and<->or",
+   "source_line": "if value is None or callable(value) or value is _UNBOUND:",
+   "status": "killed",
+   "seconds": 3.1
+  },
+  {
+   "module": "plan",
+   "line": 79,
+   "kind": "12|drop not",
+   "source_line": "if not self.scoped:",
+   "status": "killed",
+   "seconds": 3.6
+  },
+  {
+   "module": "plan",
+   "line": 80,
+   "kind": "13|True->False",
+   "source_line": "return True",
+   "status": "killed",
+   "seconds": 11.6
+  },
+  {
+   "module": "plan",
+   "line": 81,
+   "kind": "14|Eq->NotEq",
+   "source_line": "return any(c == collection and matches(record, where) for c, where in self.scope)",
+   "status": "killed",
+   "seconds": 3.1
+  },
+  {
+   "module": "plan",
+   "line": 81,
+   "kind": "15|and<->or",
+   "source_line": "return any(c == collection and matches(record, where) for c, where in self.scope)",
+   "status": "killed",
+   "seconds": 3.2
+  },
+  {
+   "module": "plan",
+   "line": 86,
+   "kind": "16|drop not",
+   "source_line": "if not self.scoped:",
+   "status": "killed",
+   "seconds": 3.3
+  },
+  {
+   "module": "plan",
+   "line": 90,
+   "kind": "17|In->NotIn",
+   "source_line": "for c, rows in snapshot.items() if c in wanted}",
+   "status": "killed",
+   "seconds": 3.4
+  },
+  {
+   "module": "plan",
+   "line": 94,
+   "kind": "18|drop not",
+   "source_line": "return [{\"collection\": c, \"where\": {k: (str(v) if not callable(v) else \"<predicate>\")",
+   "status": "killed",
+   "seconds": 3.1
+  },
+  {
+   "module": "plan",
+   "line": 31,
+   "kind": "19|True->False",
+   "source_line": "@dataclass(frozen=True)",
+   "status": "killed",
+   "seconds": 12.1
+  },
+  {
+   "module": "plan",
+   "line": 101,
+   "kind": "20|and<->or",
+   "source_line": "bound = dict(bindings or {})",
+   "status": "killed",
+   "seconds": 1.7
+  },
+  {
+   "module": "plan",
+   "line": 114,
+   "kind": "21|False->True",
+   "source_line": "return False",
+   "status": "killed",
+   "seconds": 11.4
+  },
+  {
+   "module": "plan",
+   "line": 115,
+   "kind": "22|In->NotIn",
+   "source_line": "return any(p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD, p.VAR_POSITIONAL) for p ",
+   "status": "killed",
+   "seconds": 3.2
+  },
+  {
+   "module": "contract",
+   "line": 18,
+   "kind": "0|True->False",
+   "source_line": "@dataclass(frozen=True)",
+   "status": "killed",
+   "seconds": 11.6
+  },
+  {
+   "module": "contract",
+   "line": 31,
+   "kind": "1|IsNot->Is",
+   "source_line": "return other is not None and not isinstance(other, bool) and str.__eq__(self, str(other))",
+   "status": "killed",
+   "seconds": 1.7
+  },
+  {
+   "module": "contract",
+   "line": 31,
+   "kind": "2|drop not",
+   "source_line": "return other is not None and not isinstance(other, bool) and str.__eq__(self, str(other))",
+   "status": "killed",
+   "seconds": 1.7
+  },
+  {
+   "module": "contract",
+   "line": 31,
+   "kind": "3|and<->or",
+   "source_line": "return other is not None and not isinstance(other, bool) and str.__eq__(self, str(other))",
+   "status": "killed",
+   "seconds": 1.7
+  },
+  {
+   "module": "contract",
+   "line": 43,
+   "kind": "4|In->NotIn",
+   "source_line": "value = Key(bindings[value.name]) if value.name in bindings else _UNBOUND",
+   "status": "killed",
+   "seconds": 2.0
+  },
+  {
+   "module": "contract",
+   "line": 50,
+   "kind": "5|Eq->NotEq",
+   "source_line": "return expected == value",
+   "status": "killed",
+   "seconds": 2.0
+  },
+  {
+   "module": "contract",
+   "line": 51,
+   "kind": "6|Eq->NotEq",
+   "source_line": "return value == expected",
+   "status": "killed",
+   "seconds": 1.9
+  },
+  {
+   "module": "contract",
+   "line": 58,
+   "kind": "7|drop not",
+   "source_line": "if not expected(value):",
+   "status": "killed",
+   "seconds": 11.7
+  },
+  {
+   "module": "contract",
+   "line": 59,
+   "kind": "8|False->True",
+   "source_line": "return False",
+   "status": "killed",
+   "seconds": 11.1
+  },
+  {
+   "module": "contract",
+   "line": 60,
+   "kind": "9|drop not",
+   "source_line": "elif not _equal(value, expected):",
+   "status": "killed",
+   "seconds": 1.9
+  },
+  {
+   "module": "contract",
+   "line": 61,
+   "kind": "10|False->True",
+   "source_line": "return False",
+   "status": "killed",
+   "seconds": 1.8
+  },
+  {
+   "module": "contract",
+   "line": 62,
+   "kind": "11|True->False",
+   "source_line": "return True",
+   "status": "killed",
+   "seconds": 2.0
+  },
+  {
+   "module": "contract",
+   "line": 78,
+   "kind": "12|drop not",
+   "source_line": "if not expected(value):",
+   "status": "killed",
+   "seconds": 11.9
+  },
+  {
+   "module": "contract",
+   "line": 80,
+   "kind": "13|Is->IsNot",
+   "source_line": "elif expected is _UNBOUND:",
+   "status": "killed",
+   "seconds": 3.6
+  },
+  {
+   "module": "contract",
+   "line": 82,
+   "kind": "14|drop not",
+   "source_line": "elif not _equal(value, expected):",
+   "status": "killed",
+   "seconds": 3.5
+  },
+  {
+   "module": "contract",
+   "line": 84,
+   "kind": "15|IsNot->Is",
+   "source_line": "if value is not None and str(value) == str(expected) and type(value) is not type(expected)",
+   "status": "killed",
+   "seconds": 7.4
+  },
+  {
+   "module": "contract",
+   "line": 84,
+   "kind": "16|Eq->NotEq",
+   "source_line": "if value is not None and str(value) == str(expected) and type(value) is not type(expected)",
+   "status": "killed",
+   "seconds": 7.3
+  },
+  {
+   "module": "contract",
+   "line": 84,
+   "kind": "17|IsNot->Is",
+   "source_line": "if value is not None and str(value) == str(expected) and type(value) is not type(expected)",
+   "status": "killed",
+   "seconds": 7.5
+  },
+  {
+   "module": "contract",
+   "line": 84,
+   "kind": "18|and<->or",
+   "source_line": "if value is not None and str(value) == str(expected) and type(value) is not type(expected)",
+   "status": "killed",
+   "seconds": 11.4
+  },
+  {
+   "module": "contract",
+   "line": 96,
+   "kind": "19|LtE->Gt",
+   "source_line": "if reasons and len(reasons) * 2 <= max(1, len(where)):",
+   "status": "killed",
+   "seconds": 3.2
+  },
+  {
+   "module": "contract",
+   "line": 96,
+   "kind": "20|and<->or",
+   "source_line": "if reasons and len(reasons) * 2 <= max(1, len(where)):",
+   "status": "killed",
+   "seconds": 3.5
+  },
+  {
+   "module": "contract",
+   "line": 104,
+   "kind": "21|drop not",
+   "source_line": "if not found:",
+   "status": "killed",
+   "seconds": 7.5
+  },
+  {
+   "module": "contract",
+   "line": 111,
+   "kind": "22|drop not",
+   "source_line": "return sorted(key for key, record in rows.items() if (not pk or key == pk) and matches(rec",
+   "status": "killed",
+   "seconds": 2.1
+  },
+  {
+   "module": "contract",
+   "line": 111,
+   "kind": "23|Eq->NotEq",
+   "source_line": "return sorted(key for key, record in rows.items() if (not pk or key == pk) and matches(rec",
+   "status": "killed",
+   "seconds": 3.6
+  },
+  {
+   "module": "contract",
+   "line": 111,
+   "kind": "24|and<->or",
+   "source_line": "return sorted(key for key, record in rows.items() if (not pk or key == pk) and matches(rec",
+   "status": "killed",
+   "seconds": 1.9
+  },
+  {
+   "module": "contract",
+   "line": 111,
+   "kind": "25|and<->or",
+   "source_line": "return sorted(key for key, record in rows.items() if (not pk or key == pk) and matches(rec",
+   "status": "killed",
+   "seconds": 1.9
+  },
+  {
+   "module": "contract",
+   "line": 114,
+   "kind": "26|True->False",
+   "source_line": "@dataclass(frozen=True)",
+   "status": "killed",
+   "seconds": 11.3
+  },
+  {
+   "module": "contract",
+   "line": 126,
+   "kind": "27|True->False",
+   "source_line": "@dataclass(frozen=True)",
+   "status": "killed",
+   "seconds": 11.2
+  },
+  {
+   "module": "contract",
+   "line": 133,
+   "kind": "28|True->False",
+   "source_line": "@dataclass(frozen=True)",
+   "status": "killed",
+   "seconds": 11.4
+  },
+  {
+   "module": "contract",
+   "line": 141,
+   "kind": "29|True->False",
+   "source_line": "@dataclass(frozen=True)",
+   "status": "killed",
+   "seconds": 11.3
+  },
+  {
+   "module": "contract",
+   "line": 151,
+   "kind": "30|True->False",
+   "source_line": "@dataclass(frozen=True)",
+   "status": "killed",
+   "seconds": 11.7
+  },
+  {
+   "module": "contract",
+   "line": 161,
+   "kind": "31|True->False",
+   "source_line": "@dataclass(frozen=True)",
+   "status": "killed",
+   "seconds": 11.7
+  },
+  {
+   "module": "contract",
+   "line": 170,
+   "kind": "32|True->False",
+   "source_line": "@dataclass(frozen=True)",
+   "status": "killed",
+   "seconds": 14.8
+  },
+  {
+   "module": "contract",
+   "line": 199,
+   "kind": "33|drop not",
+   "source_line": "if not callable(v)",
+   "status": "killed",
+   "seconds": 1.8
+  },
+  {
+   "module": "contract",
+   "line": 213,
+   "kind": "34|True->False",
+   "source_line": "strict_frame: bool = True",
+   "status": "killed",
+   "seconds": 1.6
+  },
+  {
+   "module": "contract",
+   "line": 220,
+   "kind": "35|In->NotIn",
+   "source_line": "require = [replace(rule, pk=str(choices[rule.bind])) if rule.bind in choices else rule",
+   "status": "killed",
+   "seconds": 3.7
+  },
+  {
+   "module": "contract",
+   "line": 229,
+   "kind": "36|drop not",
+   "source_line": "if not self.scope:",
+   "status": "killed",
+   "seconds": 2.0
+  },
+  {
+   "module": "contract",
+   "line": 231,
+   "kind": "37|Is->IsNot",
+   "source_line": "bound = self.bindings(before) if bindings is None else bindings",
+   "status": "timeout",
+   "seconds": 180.1
+  },
+  {
+   "module": "contract",
+   "line": 237,
+   "kind": "38|Eq->NotEq",
+   "source_line": "return any(c == collection and any(r is not None and matches(r, w) for r in records)",
+   "status": "killed",
+   "seconds": 1.8
+  },
+  {
+   "module": "contract",
+   "line": 237,
+   "kind": "39|IsNot->Is",
+   "source_line": "return any(c == collection and any(r is not None and matches(r, w) for r in records)",
+   "status": "killed",
+   "seconds": 2.0
+  },
+  {
+   "module": "contract",
+   "line": 237,
+   "kind": "40|and<->or",
+   "source_line": "return any(c == collection and any(r is not None and matches(r, w) for r in records)",
+   "status": "killed",
+   "seconds": 2.1
+  },
+  {
+   "module": "contract",
+   "line": 237,
+   "kind": "41|and<->or",
+   "source_line": "return any(c == collection and any(r is not None and matches(r, w) for r in records)",
+   "status": "killed",
+   "seconds": 2.0
+  },
+  {
+   "module": "contract",
+   "line": 242,
+   "kind": "42|Eq->NotEq",
+   "source_line": "if kind == \"updated\":",
+   "status": "killed",
+   "seconds": 2.1
+  },
+  {
+   "module": "contract",
+   "line": 245,
+   "kind": "43|Eq->NotEq",
+   "source_line": "source = full.created if kind == \"created\" else full.deleted",
+   "status": "killed",
+   "seconds": 2.0
+  },
+  {
+   "module": "contract",
+   "line": 255,
+   "kind": "44|NotEq->Eq",
+   "source_line": "if len(found) != rule.count:",
+   "status": "killed",
+   "seconds": 2.2
+  },
+  {
+   "module": "contract",
+   "line": 256,
+   "kind": "45|drop not",
+   "source_line": "hint = _near_miss(before.get(rule.collection, {}), where) if not found else \"\"",
+   "status": "killed",
+   "seconds": 8.3
+  },
+  {
+   "module": "contract",
+   "line": 267,
+   "kind": "46|Eq->NotEq",
+   "source_line": "if rule.bind and len(found) == 1:",
+   "status": "killed",
+   "seconds": 2.1
+  },
+  {
+   "module": "contract",
+   "line": 267,
+   "kind": "47|and<->or",
+   "source_line": "if rule.bind and len(found) == 1:",
+   "status": "killed",
+   "seconds": 4.2
+  },
+  {
+   "module": "contract",
+   "line": 276,
+   "kind": "48|Is->IsNot",
+   "source_line": "bound = self.bindings(before) if bindings is None else dict(bindings)",
+   "status": "killed",
+   "seconds": 2.2
+  },
+  {
+   "module": "contract",
+   "line": 292,
+   "kind": "49|Lt->GtE",
+   "source_line": "if len(hits) < effect.count:",
+   "status": "killed",
+   "seconds": 2.1
+  },
+  {
+   "module": "contract",
+   "line": 297,
+   "kind": "50|Gt->LtE",
+   "source_line": "if len(hits) > effect.count and self.strict_frame:",
+   "status": "killed",
+   "seconds": 2.0
+  },
+  {
+   "module": "contract",
+   "line": 297,
+   "kind": "51|and<->or",
+   "source_line": "if len(hits) > effect.count and self.strict_frame:",
+   "status": "timeout",
+   "seconds": 180.0
+  },
+  {
+   "module": "contract",
+   "line": 308,
+   "kind": "52|NotEq->Eq",
+   "source_line": "if len(targets) != effect.count:",
+   "status": "killed",
+   "seconds": 2.1
+  },
+  {
+   "module": "contract",
+   "line": 316,
+   "kind": "53|NotIn->In",
+   "source_line": "gone = [pk for pk in targets if pk not in after_rows]",
+   "status": "killed",
+   "seconds": 1.9
+  },
+  {
+   "module": "contract",
+   "line": 317,
+   "kind": "54|Eq->NotEq",
+   "source_line": "if len(gone) == len(targets):",
+   "status": "killed",
+   "seconds": 2.0
+  },
+  {
+   "module": "contract",
+   "line": 330,
+   "kind": "55|Is->IsNot",
+   "source_line": "if record is None or not matches(record, want):",
+   "status": "killed",
+   "seconds": 2.0
+  },
+  {
+   "module": "contract",
+   "line": 330,
+   "kind": "56|drop not",
+   "source_line": "if record is None or not matches(record, want):",
+   "status": "killed",
+   "seconds": 1.9
+  },
+  {
+   "module": "contract",
+   "line": 330,
+   "kind": "57|and<->or",
+   "source_line": "if record is None or not matches(record, want):",
+   "status": "killed",
+   "seconds": 1.9
+  },
+  {
+   "module": "contract",
+   "line": 333,
+   "kind": "58|and<->or",
+   "source_line": "actual = {pk: {k: (after_rows.get(pk) or {}).get(k) for k in effect.set} for pk in wrong}",
+   "status": "timeout",
+   "seconds": 180.0
+  },
+  {
+   "module": "contract",
+   "line": 334,
+   "kind": "59|In->NotIn",
+   "source_line": "hints = [r for pk in wrong if pk in after_rows for r in mismatches(after_rows[pk], want)",
+   "status": "killed",
+   "seconds": 15.6
+  },
+  {
+   "module": "contract",
+   "line": 335,
+   "kind": "60|In->NotIn",
+   "source_line": "if \"different type\" in r]",
+   "status": "killed",
+   "seconds": 15.8
+  },
+  {
+   "module": "contract",
+   "line": 345,
+   "kind": "61|drop not",
+   "source_line": "return Verdict(ok=not violations, satisfied=satisfied, violations=violations, delta=delta,",
+   "status": "killed",
+   "seconds": 1.9
+  },
+  {
+   "module": "contract",
+   "line": 353,
+   "kind": "62|In->NotIn",
+   "source_line": "if kind in (\"created\", \"deleted\"):",
+   "status": "killed",
+   "seconds": 1.9
+  },
+  {
+   "module": "contract",
+   "line": 354,
+   "kind": "63|NotIn->In",
+   "source_line": "if (kind, collection, pk) not in rows or (collection, pk) in duplicates:",
+   "status": "killed",
+   "seconds": 3.3
+  },
+  {
+   "module": "contract",
+   "line": 354,
+   "kind": "64|In->NotIn",
+   "source_line": "if (kind, collection, pk) not in rows or (collection, pk) in duplicates:",
+   "status": "killed",
+   "seconds": 3.2
+  },
+  {
+   "module": "contract",
+   "line": 354,
+   "kind": "65|and<->or",
+   "source_line": "if (kind, collection, pk) not in rows or (collection, pk) in duplicates:",
+   "status": "killed",
+   "seconds": 3.3
+  },
+  {
+   "module": "contract",
+   "line": 355,
+   "kind": "66|Eq->NotEq",
+   "source_line": "source = delta.created if kind == \"created\" else delta.deleted",
+   "status": "killed",
+   "seconds": 1.7
+  },
+  {
+   "module": "contract",
+   "line": 358,
+   "kind": "67|NotIn->In",
+   "source_line": "extra = {name: change for name, change in changed.items() if (collection, pk, name) not in",
+   "status": "killed",
+   "seconds": 3.1
+  },
+  {
+   "module": "contract",
+   "line": 368,
+   "kind": "68|In->NotIn",
+   "source_line": "if kind in (\"created\", \"deleted\"):",
+   "status": "killed",
+   "seconds": 1.6
+  },
+  {
+   "module": "contract",
+   "line": 369,
+   "kind": "69|NotIn->In",
+   "source_line": "if (kind, collection, pk) not in rows:",
+   "status": "killed",
+   "seconds": 1.6
+  },
+  {
+   "module": "contract",
+   "line": 373,
+   "kind": "70|NotIn->In",
+   "source_line": "if (collection, pk, name) not in fields:",
+   "status": "killed",
+   "seconds": 1.6
+  },
+  {
+   "module": "contract",
+   "line": 383,
+   "kind": "71|In->NotIn",
+   "source_line": "return lambda value: value in allowed",
+   "status": "killed",
+   "seconds": 15.0
+  },
+  {
+   "module": "fence",
+   "line": 47,
+   "kind": "0|True->False",
+   "source_line": "@dataclass(frozen=True)",
+   "status": "killed",
+   "seconds": 15.0
+  },
+  {
+   "module": "fence",
+   "line": 67,
+   "kind": "1|and<->or",
+   "source_line": "headers = {k.lower(): v for k, v in (getattr(request, \"headers\", None) or {}).items()}",
+   "status": "killed",
+   "seconds": 3.4
+  },
+  {
+   "module": "fence",
+   "line": 69,
+   "kind": "2|In->NotIn",
+   "source_line": "return (getattr(request, \"resource_type\", \"\") in (\"fetch\", \"xhr\")",
+   "status": "killed",
+   "seconds": 7.1
+  },
+  {
+   "module": "fence",
+   "line": 70,
+   "kind": "3|In->NotIn",
+   "source_line": "or \"json\" in headers.get(\"content-type\", \"\")",
+   "status": "killed",
+   "seconds": 6.9
+  },
+  {
+   "module": "fence",
+   "line": 71,
+   "kind": "4|In->NotIn",
+   "source_line": "or (\"json\" in accept and \"html\" not in accept))",
+   "status": "killed",
+   "seconds": 6.7
+  },
+  {
+   "module": "fence",
+   "line": 71,
+   "kind": "5|NotIn->In",
+   "source_line": "or (\"json\" in accept and \"html\" not in accept))",
+   "status": "killed",
+   "seconds": 6.8
+  },
+  {
+   "module": "fence",
+   "line": 71,
+   "kind": "6|and<->or",
+   "source_line": "or (\"json\" in accept and \"html\" not in accept))",
+   "status": "killed",
+   "seconds": 6.5
+  },
+  {
+   "module": "fence",
+   "line": 69,
+   "kind": "7|and<->or",
+   "source_line": "return (getattr(request, \"resource_type\", \"\") in (\"fetch\", \"xhr\")",
+   "status": "timeout",
+   "seconds": 180.0
+  },
+  {
+   "module": "fence",
+   "line": 77,
+   "kind": "8|Is->IsNot",
+   "source_line": "if response is None:",
+   "status": "killed",
+   "seconds": 6.6
+  },
+  {
+   "module": "fence",
+   "line": 78,
+   "kind": "9|False->True",
+   "source_line": "return False",
+   "status": "killed",
+   "seconds": 6.5
+  },
+  {
+   "module": "fence",
+   "line": 79,
+   "kind": "10|and<->or",
+   "source_line": "headers = {k.lower(): v for k, v in (getattr(response, \"headers\", None) or {}).items()}",
+   "status": "timeout",
+   "seconds": 180.0
+  },
+  {
+   "module": "fence",
+   "line": 80,
+   "kind": "11|Eq->NotEq",
+   "source_line": "return headers.get(HEADER.lower()) == \"blocked\"",
+   "status": "killed",
+   "seconds": 6.5
+  },
+  {
+   "module": "fence",
+   "line": 91,
+   "kind": "12|False->True",
+   "source_line": "self.armed = False",
+   "status": "killed",
+   "seconds": 12.7
+  },
+  {
+   "module": "fence",
+   "line": 108,
+   "kind": "13|True->False",
+   "source_line": "self.armed = True",
+   "status": "killed",
+   "seconds": 2.5
+  },
+  {
+   "module": "fence",
+   "line": 111,
+   "kind": "14|False->True",
+   "source_line": "self.armed = False",
+   "status": "timeout",
+   "seconds": 180.0
+  },
+  {
+   "module": "fence",
+   "line": 121,
+   "kind": "15|drop not",
+   "source_line": "if not self.armed or method in SAFE_METHODS or not url.startswith(self.origin):",
+   "status": "killed",
+   "seconds": 2.5
+  },
+  {
+   "module": "fence",
+   "line": 121,
+   "kind": "16|In->NotIn",
+   "source_line": "if not self.armed or method in SAFE_METHODS or not url.startswith(self.origin):",
+   "status": "killed",
+   "seconds": 2.5
+  },
+  {
+   "module": "fence",
+   "line": 121,
+   "kind": "17|drop not",
+   "source_line": "if not self.armed or method in SAFE_METHODS or not url.startswith(self.origin):",
+   "status": "killed",
+   "seconds": 2.7
+  },
+  {
+   "module": "fence",
+   "line": 121,
+   "kind": "18|and<->or",
+   "source_line": "if not self.armed or method in SAFE_METHODS or not url.startswith(self.origin):",
+   "status": "timeout",
+   "seconds": 180.0
+  },
+  {
+   "module": "fence",
+   "line": 122,
+   "kind": "19|True->False",
+   "source_line": "return True, \"\"",
+   "status": "killed",
+   "seconds": 2.6
+  },
+  {
+   "module": "fence",
+   "line": 125,
+   "kind": "20|Is->IsNot",
+   "source_line": "if remaining is None:",
+   "status": "killed",
+   "seconds": 2.5
+  },
+  {
+   "module": "fence",
+   "line": 126,
+   "kind": "21|False->True",
+   "source_line": "allowed, reason = False, f\"{method} {path} is not a write this contract declares\"",
+   "status": "killed",
+   "seconds": 2.7
+  },
+  {
+   "module": "fence",
+   "line": 127,
+   "kind": "22|LtE->Gt",
+   "source_line": "elif remaining <= 0:",
+   "status": "killed",
+   "seconds": 2.6
+  },
+  {
+   "module": "fence",
+   "line": 128,
+   "kind": "23|False->True",
+   "source_line": "allowed, reason = False, f\"{method} {path} already used its write budget (double submit?)\"",
+   "status": "killed",
+   "seconds": 2.6
+  },
+  {
+   "module": "fence",
+   "line": 131,
+   "kind": "24|True->False",
+   "source_line": "allowed, reason = True, \"\"",
+   "status": "killed",
+   "seconds": 2.7
+  },
+  {
+   "module": "fence",
+   "line": 150,
+   "kind": "25|drop not",
+   "source_line": "return [e for e in self.events if not e.allowed]",
+   "status": "killed",
+   "seconds": 2.5
+  },
+  {
+   "module": "fence",
+   "line": 155,
+   "kind": "26|drop not",
+   "source_line": "fresh = [e for e in self.events[self._read:] if not e.allowed]",
+   "status": "killed",
+   "seconds": 6.4
+  },
+  {
+   "module": "fence",
+   "line": 173,
+   "kind": "27|False->True",
+   "source_line": "\"method\": method, \"path\": path, \"reason\": reason, \"retry\": False,",
+   "status": "killed",
+   "seconds": 6.4
+  },
+  {
+   "module": "fence",
+   "line": 174,
+   "kind": "28|False->True",
+   "source_line": "\"message\": FenceEvent(0, method, path, False, reason).message(),",
+   "status": "killed",
+   "seconds": 9.9
+  },
+  {
+   "module": "fence",
+   "line": 175,
+   "kind": "29|False->True",
+   "source_line": "}, ensure_ascii=False)",
+   "status": "killed",
+   "seconds": 10.0
+  },
+  {
+   "module": "transaction",
+   "line": 94,
+   "kind": "0|and<->or",
+   "source_line": "return bool(self.attempts) and self.attempts[-1].claim.success",
+   "status": "killed",
+   "seconds": 2.1
+  },
+  {
+   "module": "transaction",
+   "line": 100,
+   "kind": "1|NotEq->Eq",
+   "source_line": "return bool(self.attempts) and self.claimed_success != self.succeeded",
+   "status": "killed",
+   "seconds": 1.6
+  },
+  {
+   "module": "transaction",
+   "line": 100,
+   "kind": "2|and<->or",
+   "source_line": "return bool(self.attempts) and self.claimed_success != self.succeeded",
+   "status": "killed",
+   "seconds": 1.6
+  },
+  {
+   "module": "transaction",
+   "line": 104,
+   "kind": "3|In->NotIn",
+   "source_line": "return self.outcome in SUCCESS",
+   "status": "killed",
+   "seconds": 1.6
+  },
+  {
+   "module": "transaction",
+   "line": 135,
+   "kind": "4|IsNot->Is",
+   "source_line": "if self.handoff is not None:",
+   "status": "killed",
+   "seconds": 2.3
+  },
+  {
+   "module": "transaction",
+   "line": 156,
+   "kind": "5|Is->IsNot",
+   "source_line": "if self.sink is None:",
+   "status": "killed",
+   "seconds": 3.2
+  },
+  {
+   "module": "transaction",
+   "line": 179,
+   "kind": "6|True->False",
+   "source_line": "while True:",
+   "status": "killed",
+   "seconds": 1.6
+  },
+  {
+   "module": "transaction",
+   "line": 183,
+   "kind": "7|GtE->Lt",
+   "source_line": "if verdict.ok or time.monotonic() >= deadline:",
+   "status": "killed",
+   "seconds": 1.5
+  },
+  {
+   "module": "transaction",
+   "line": 183,
+   "kind": "8|and<->or",
+   "source_line": "if verdict.ok or time.monotonic() >= deadline:",
+   "status": "timeout",
+   "seconds": 180.0
+  },
+  {
+   "module": "transaction",
+   "line": 187,
+   "kind": "9|Eq->NotEq",
+   "source_line": "if after == previous and verdict.kinds() & {\"collateral\", \"duplicate\"}:",
+   "status": "killed",
+   "seconds": 9.0
+  },
+  {
+   "module": "transaction",
+   "line": 187,
+   "kind": "10|and<->or",
+   "source_line": "if after == previous and verdict.kinds() & {\"collateral\", \"duplicate\"}:",
+   "status": "killed",
+   "seconds": 1.6
+  },
+  {
+   "module": "transaction",
+   "line": 202,
+   "kind": "11|drop not",
+   "source_line": "while not stop.is_set():",
+   "status": "killed",
+   "seconds": 12.9
+  },
+  {
+   "module": "transaction",
+   "line": 204,
+   "kind": "12|drop not",
+   "source_line": "if not history or history[-1][1] != snapshot:",
+   "status": "killed",
+   "seconds": 13.0
+  },
+  {
+   "module": "transaction",
+   "line": 204,
+   "kind": "13|NotEq->Eq",
+   "source_line": "if not history or history[-1][1] != snapshot:",
+   "status": "killed",
+   "seconds": 3.0
+  },
+  {
+   "module": "transaction",
+   "line": 204,
+   "kind": "14|and<->or",
+   "source_line": "if not history or history[-1][1] != snapshot:",
+   "status": "killed",
+   "seconds": 12.9
+  },
+  {
+   "module": "transaction",
+   "line": 207,
+   "kind": "15|drop not",
+   "source_line": "if not change.empty:",
+   "status": "killed",
+   "seconds": 9.9
+  },
+  {
+   "module": "transaction",
+   "line": 224,
+   "kind": "16|Is->IsNot",
+   "source_line": "if fence is None:",
+   "status": "killed",
+   "seconds": 1.6
+  },
+  {
+   "module": "transaction",
+   "line": 229,
+   "kind": "17|Is->IsNot",
+   "source_line": "if first is None or stamp < first:",
+   "status": "killed",
+   "seconds": 9.5
+  },
+  {
+   "module": "transaction",
+   "line": 229,
+   "kind": "18|Lt->GtE",
+   "source_line": "if first is None or stamp < first:",
+   "status": "killed",
+   "seconds": 2.8
+  },
+  {
+   "module": "transaction",
+   "line": 229,
+   "kind": "19|and<->or",
+   "source_line": "if first is None or stamp < first:",
+   "status": "killed",
+   "seconds": 3.0
+  },
+  {
+   "module": "transaction",
+   "line": 245,
+   "kind": "20|IsNot->Is",
+   "source_line": "if fence is not None:",
+   "status": "killed",
+   "seconds": 1.6
+  },
+  {
+   "module": "transaction",
+   "line": 252,
+   "kind": "21|False->True",
+   "source_line": "claim = Claim(False, f\"{type(exc).__name__}: {exc}\")",
+   "status": "killed",
+   "seconds": 2.1
+  },
+  {
+   "module": "transaction",
+   "line": 254,
+   "kind": "22|IsNot->Is",
+   "source_line": "if fence is not None:",
+   "status": "killed",
+   "seconds": 1.6
+  },
+  {
+   "module": "transaction",
+   "line": 256,
+   "kind": "23|In->NotIn",
+   "source_line": "if on_fence in fence.listeners:",
+   "status": "killed",
+   "seconds": 6.4
+  },
+  {
+   "module": "transaction",
+   "line": 259,
+   "kind": "24|IsNot->Is",
+   "source_line": "if watcher is not None:",
+   "status": "killed",
+   "seconds": 1.6
+  },
+  {
+   "module": "transaction",
+   "line": 272,
+   "kind": "25|IsNot->Is",
+   "source_line": "if refusal and handoff is not None and handoff.disambiguate is not None:",
+   "status": "killed",
+   "seconds": 1.6
+  },
+  {
+   "module": "transaction",
+   "line": 272,
+   "kind": "26|IsNot->Is",
+   "source_line": "if refusal and handoff is not None and handoff.disambiguate is not None:",
+   "status": "killed",
+   "seconds": 3.2
+  },
+  {
+   "module": "transaction",
+   "line": 272,
+   "kind": "27|and<->or",
+   "source_line": "if refusal and handoff is not None and handoff.disambiguate is not None:",
+   "status": "killed",
+   "seconds": 1.6
+  },
+  {
+   "module": "transaction",
+   "line": 275,
+   "kind": "28|drop not",
+   "source_line": "if any(c.bind and not c.why for c in bundle.candidates):",
+   "status": "killed",
+   "seconds": 3.0
+  },
+  {
+   "module": "transaction",
+   "line": 275,
+   "kind": "29|and<->or",
+   "source_line": "if any(c.bind and not c.why for c in bundle.candidates):",
+   "status": "killed",
+   "seconds": 3.1
+  },
+  {
+   "module": "transaction",
+   "line": 282,
+   "kind": "30|drop not",
+   "source_line": "emit(\"chosen\", choices=chosen, ok=not refusal)",
+   "status": "killed",
+   "seconds": 3.2
+  },
+  {
+   "module": "transaction",
+   "line": 297,
+   "kind": "31|False->True",
+   "source_line": "repair: bool = False,",
+   "status": "killed",
+   "seconds": 2.1
+  },
+  {
+   "module": "transaction",
+   "line": 313,
+   "kind": "32|IsNot->Is",
+   "source_line": "emit(\"start\", intent=contract.intent, pushdown=pushdown, fence=fence is not None,",
+   "status": "killed",
+   "seconds": 3.0
+  },
+  {
+   "module": "transaction",
+   "line": 314,
+   "kind": "33|IsNot->Is",
+   "source_line": "watch=watch, compensator=compensator is not None, repair=repair)",
+   "status": "killed",
+   "seconds": 10.1
+  },
+  {
+   "module": "transaction",
+   "line": 317,
+   "kind": "34|drop not",
+   "source_line": "emit(\"preconditions\", ok=not refusal, bindings=bindings, refusal=_violations(refusal))",
+   "status": "killed",
+   "seconds": 10.2
+  },
+  {
+   "module": "transaction",
+   "line": 319,
+   "kind": "35|drop not",
+   "source_line": "if not refusal and pushdown and contract.scope:",
+   "status": "killed",
+   "seconds": 2.9
+  },
+  {
+   "module": "transaction",
+   "line": 319,
+   "kind": "36|and<->or",
+   "source_line": "if not refusal and pushdown and contract.scope:",
+   "status": "killed",
+   "seconds": 10.3
+  },
+  {
+   "module": "transaction",
+   "line": 334,
+   "kind": "37|drop not",
+   "source_line": "if not refusal:",
+   "status": "killed",
+   "seconds": 1.5
+  },
+  {
+   "module": "transaction",
+   "line": 341,
+   "kind": "38|IsNot->Is",
+   "source_line": "concurrent, _ = contract.split(before, base, bindings) if base is not before else (Delta()",
+   "status": "killed",
+   "seconds": 2.9
+  },
+  {
+   "module": "transaction",
+   "line": 352,
+   "kind": "39|and<->or",
+   "source_line": "changes=[c.__dict__ for c in describe_changes(verdict, handoff or Handoff(), attempt.concu",
+   "status": "killed",
+   "seconds": 1.6
+  },
+  {
+   "module": "transaction",
+   "line": 359,
+   "kind": "40|Is->IsNot",
+   "source_line": "elif compensator is None:",
+   "status": "killed",
+   "seconds": 2.1
+  },
+  {
+   "module": "transaction",
+   "line": 363,
+   "kind": "41|NotIn->In",
+   "source_line": "targeted = repair and \"missing\" not in verdict.kinds() and not verdict.excess.empty",
+   "status": "killed",
+   "seconds": 2.9
+  },
+  {
+   "module": "transaction",
+   "line": 363,
+   "kind": "42|drop not",
+   "source_line": "targeted = repair and \"missing\" not in verdict.kinds() and not verdict.excess.empty",
+   "status": "killed",
+   "seconds": 2.9
+  },
+  {
+   "module": "transaction",
+   "line": 363,
+   "kind": "43|and<->or",
+   "source_line": "targeted = repair and \"missing\" not in verdict.kinds() and not verdict.excess.empty",
+   "status": "killed",
+   "seconds": 2.1
+  },
+  {
+   "module": "transaction",
+   "line": 368,
+   "kind": "44|and<->or",
+   "source_line": "notes = list(await compensator(verdict.excess if targeted else delta, base) or [])",
+   "status": "killed",
+   "seconds": 3.2
+  },
+  {
+   "module": "transaction",
+   "line": 381,
+   "kind": "45|drop not",
+   "source_line": "if not residual.empty or notes:",
+   "status": "killed",
+   "seconds": 2.1
+  },
+  {
+   "module": "transaction",
+   "line": 381,
+   "kind": "46|and<->or",
+   "source_line": "if not residual.empty or notes:",
+   "status": "killed",
+   "seconds": 2.2
+  },
+  {
+   "module": "transaction",
+   "line": 382,
+   "kind": "47|drop not",
+   "source_line": "if not residual.empty:",
+   "status": "killed",
+   "seconds": 2.2
+  },
+  {
+   "module": "transaction",
+   "line": 384,
+   "kind": "48|False->True",
+   "source_line": "attempt.compensated = False",
+   "status": "killed",
+   "seconds": 10.5
+  },
+  {
+   "module": "transaction",
+   "line": 387,
+   "kind": "49|Is->IsNot",
+   "source_line": "if outcome is Outcome.ESCALATED:",
+   "status": "killed",
+   "seconds": 2.2
+  },
+  {
+   "module": "transaction",
+   "line": 395,
+   "kind": "50|Eq->NotEq",
+   "source_line": "if number == max_attempts:",
+   "status": "killed",
+   "seconds": 2.3
+  },
+  {
+   "module": "transaction",
+   "line": 409,
+   "kind": "51|In->NotIn",
+   "source_line": "if outcome in HANDOFF:",
+   "status": "killed",
+   "seconds": 3.4
+  },
+  {
+   "module": "transaction",
+   "line": 410,
+   "kind": "52|and<->or",
+   "source_line": "h = handoff or Handoff()",
+   "status": "killed",
+   "seconds": 1.8
+  },
+  {
+   "module": "transaction",
+   "line": 412,
+   "kind": "53|IsNot->Is",
+   "source_line": "if h.capture is not None:",
+   "status": "killed",
+   "seconds": 3.3
+  },
+  {
+   "module": "transaction",
+   "line": 414,
+   "kind": "54|and<->or",
+   "source_line": "evidence = dict(await h.capture(outcome.value) or {})",
+   "status": "killed",
+   "seconds": 3.3
+  },
+  {
+   "module": "transaction",
+   "line": 423,
+   "kind": "55|IsNot->Is",
+   "source_line": "if audit is not None:",
+   "status": "killed",
+   "seconds": 1.8
+  },
+  {
+   "module": "handoff",
+   "line": 74,
+   "kind": "0|NotEq->Eq",
+   "source_line": "relevant = [c for c in self.changes if c.kind != \"effect\"]",
+   "status": "killed",
+   "seconds": 10.6
+  },
+  {
+   "module": "handoff",
+   "line": 114,
+   "kind": "1|In->NotIn",
+   "source_line": "shown = \"空\" if value in (None, \"\") else repr(value) if isinstance(value, str) else str(val",
+   "status": "killed",
+   "seconds": 10.7
+  },
+  {
+   "module": "handoff",
+   "line": 129,
+   "kind": "2|Eq->NotEq",
+   "source_line": "duplicates = {(v.collection, v.pk) for v in verdict.violations if v.kind == \"duplicate\"}",
+   "status": "killed",
+   "seconds": 10.5
+  },
+  {
+   "module": "handoff",
+   "line": 134,
+   "kind": "3|Eq->NotEq",
+   "source_line": "if kind == \"updated\":",
+   "status": "killed",
+   "seconds": 3.1
+  },
+  {
+   "module": "handoff",
+   "line": 138,
+   "kind": "4|In->NotIn",
+   "source_line": "if name in extra:",
+   "status": "killed",
+   "seconds": 3.1
+  },
+  {
+   "module": "handoff",
+   "line": 145,
+   "kind": "5|In->NotIn",
+   "source_line": "unexplained = pk in excess.created.get(collection, {}) or pk in excess.deleted.get(collect",
+   "status": "killed",
+   "seconds": 3.1
+  },
+  {
+   "module": "handoff",
+   "line": 145,
+   "kind": "6|In->NotIn",
+   "source_line": "unexplained = pk in excess.created.get(collection, {}) or pk in excess.deleted.get(collect",
+   "status": "killed",
+   "seconds": 3.2
+  },
+  {
+   "module": "handoff",
+   "line": 145,
+   "kind": "7|and<->or",
+   "source_line": "unexplained = pk in excess.created.get(collection, {}) or pk in excess.deleted.get(collect",
+   "status": "killed",
+   "seconds": 10.4
+  },
+  {
+   "module": "handoff",
+   "line": 146,
+   "kind": "8|In->NotIn",
+   "source_line": "if (collection, pk) in duplicates:",
+   "status": "killed",
+   "seconds": 3.2
+  },
+  {
+   "module": "handoff",
+   "line": 149,
+   "kind": "9|Eq->NotEq",
+   "source_line": "verb = \"多出了\" if kind == \"created\" else \"删除了\"",
+   "status": "killed",
+   "seconds": 10.7
+  },
+  {
+   "module": "handoff",
+   "line": 152,
+   "kind": "10|Eq->NotEq",
+   "source_line": "verb = \"新建\" if kind == \"created\" else \"删除\"",
+   "status": "killed",
+   "seconds": 10.5
+  },
+  {
+   "module": "handoff",
+   "line": 155,
+   "kind": "11|Eq->NotEq",
+   "source_line": "if v.kind == \"missing\":",
+   "status": "killed",
+   "seconds": 11.0
+  },
+  {
+   "module": "handoff",
+   "line": 158,
+   "kind": "12|and<->or",
+   "source_line": "for collection, rows in ((concurrent or {}).get(\"updated\") or {}).items():",
+   "status": "killed",
+   "seconds": 10.6
+  },
+  {
+   "module": "handoff",
+   "line": 158,
+   "kind": "13|and<->or",
+   "source_line": "for collection, rows in ((concurrent or {}).get(\"updated\") or {}).items():",
+   "status": "killed",
+   "seconds": 1.8
+  },
+  {
+   "module": "handoff",
+   "line": 182,
+   "kind": "14|Eq->NotEq",
+   "source_line": "if len(found) == rule.count:",
+   "status": "killed",
+   "seconds": 3.3
+  },
+  {
+   "module": "handoff",
+   "line": 183,
+   "kind": "15|Eq->NotEq",
+   "source_line": "if rule.bind and len(found) == 1:",
+   "status": "killed",
+   "seconds": 10.7
+  },
+  {
+   "module": "handoff",
+   "line": 183,
+   "kind": "16|and<->or",
+   "source_line": "if rule.bind and len(found) == 1:",
+   "status": "killed",
+   "seconds": 10.9
+  },
+  {
+   "module": "handoff",
+   "line": 188,
+   "kind": "17|NotEq->Eq",
+   "source_line": "names = [k for k in records[0] if any(r.get(k) != records[0].get(k) for r in records)",
+   "status": "killed",
+   "seconds": 10.7
+  },
+  {
+   "module": "handoff",
+   "line": 189,
+   "kind": "18|NotIn->In",
+   "source_line": "and k not in contract.ignore]",
+   "status": "timeout",
+   "seconds": 180.0
+  },
+  {
+   "module": "handoff",
+   "line": 188,
+   "kind": "19|and<->or",
+   "source_line": "names = [k for k in records[0] if any(r.get(k) != records[0].get(k) for r in records)",
+   "status": "killed",
+   "seconds": 13.5
+  },
+  {
+   "module": "handoff",
+   "line": 190,
+   "kind": "20|drop not",
+   "source_line": "show = list(dict.fromkeys([*[k for k in where if not callable(where[k])], *names]))[:6]",
+   "status": "killed",
+   "seconds": 15.6
+  },
+  {
+   "module": "handoff",
+   "line": 196,
+   "kind": "21|drop not",
+   "source_line": "show = [k for k in where if not callable(where[k])][:6]",
+   "status": "timeout",
+   "seconds": 180.0
+  },
+  {
+   "module": "handoff",
+   "line": 215,
+   "kind": "22|and<->or",
+   "source_line": "concurrent = getattr(last, \"concurrent\", None) or {}",
+   "status": "killed",
+   "seconds": 16.4
+  },
+  {
+   "module": "handoff",
+   "line": 216,
+   "kind": "23|IsNot->Is",
+   "source_line": "changes = describe_changes(verdict, h, concurrent) if verdict is not None else []",
+   "status": "killed",
+   "seconds": 1.8
+  },
+  {
+   "module": "handoff",
+   "line": 218,
+   "kind": "24|drop not",
+   "source_line": "blocked = [e for a in attempts for e in getattr(a, \"fence\", []) if not e.get(\"allowed\")]",
+   "status": "killed",
+   "seconds": 16.2
+  },
+  {
+   "module": "handoff",
+   "line": 219,
+   "kind": "25|and<->or",
+   "source_line": "irreversible = list((getattr(last, \"residual\", None) or {}).get(\"irreversible\", []))",
+   "status": "killed",
+   "seconds": 1.7
+  },
+  {
+   "module": "handoff",
+   "line": 224,
+   "kind": "26|drop not",
+   "source_line": "ambiguous = [c for c in candidates if not c.why]",
+   "status": "killed",
+   "seconds": 3.6
+  },
+  {
+   "module": "handoff",
+   "line": 235,
+   "kind": "27|In->NotIn",
+   "source_line": "bad = [c for c in changes if c.kind in (\"collateral\", \"duplicate\", \"missing\")]",
+   "status": "killed",
+   "seconds": 16.0
+  },
+  {
+   "module": "handoff",
+   "line": 237,
+   "kind": "28|Eq->NotEq",
+   "source_line": "if any(c.kind == \"missing\" for c in changes):",
+   "status": "killed",
+   "seconds": 15.6
+  },
+  {
+   "module": "handoff",
+   "line": 239,
+   "kind": "29|In->NotIn",
+   "source_line": "if any(c.kind in (\"collateral\", \"duplicate\") for c in changes):",
+   "status": "killed",
+   "seconds": 14.8
+  },
+  {
+   "module": "handoff",
+   "line": 241,
+   "kind": "30|and<->or",
+   "source_line": "residual = {k: v for k, v in (getattr(last, \"residual\", None) or {}).items() if k != \"irre",
+   "status": "timeout",
+   "seconds": 180.0
+  },
+  {
+   "module": "handoff",
+   "line": 241,
+   "kind": "31|NotEq->Eq",
+   "source_line": "residual = {k: v for k, v in (getattr(last, \"residual\", None) or {}).items() if k != \"irre",
+   "status": "killed",
+   "seconds": 13.4
+  },
+  {
+   "module": "handoff",
+   "line": 244,
+   "kind": "32|IsNot->Is",
+   "source_line": "elif last is not None and getattr(last, \"compensated\", None) is None and outcome == \"escal",
+   "status": "killed",
+   "seconds": 3.3
+  },
+  {
+   "module": "handoff",
+   "line": 244,
+   "kind": "33|Is->IsNot",
+   "source_line": "elif last is not None and getattr(last, \"compensated\", None) is None and outcome == \"escal",
+   "status": "killed",
+   "seconds": 3.1
+  },
+  {
+   "module": "handoff",
+   "line": 244,
+   "kind": "34|Eq->NotEq",
+   "source_line": "elif last is not None and getattr(last, \"compensated\", None) is None and outcome == \"escal",
+   "status": "killed",
+   "seconds": 3.1
+  },
+  {
+   "module": "handoff",
+   "line": 244,
+   "kind": "35|and<->or",
+   "source_line": "elif last is not None and getattr(last, \"compensated\", None) is None and outcome == \"escal",
+   "status": "killed",
+   "seconds": 13.4
+  },
+  {
+   "module": "handoff",
+   "line": 257,
+   "kind": "36|Eq->NotEq",
+   "source_line": "rule = next((r for r in contract.require if r.bind == name), None)",
+   "status": "killed",
+   "seconds": 3.1
+  },
+  {
+   "module": "handoff",
+   "line": 258,
+   "kind": "37|IsNot->Is",
+   "source_line": "if rule is not None:",
+   "status": "killed",
+   "seconds": 3.3
+  },
+  {
+   "module": "handoff",
+   "line": 265,
+   "kind": "38|and<->or",
+   "source_line": "links=links, evidence=dict(evidence or {}), bindings=dict(bindings),",
+   "status": "killed",
+   "seconds": 3.1
+  },
+  {
+   "module": "record",
+   "line": 72,
+   "kind": "0|In->NotIn",
+   "source_line": "if method in SAFE_METHODS or not request.url.startswith(self.origin):",
+   "status": "killed",
+   "seconds": 13.5
+  },
+  {
+   "module": "record",
+   "line": 72,
+   "kind": "1|drop not",
+   "source_line": "if method in SAFE_METHODS or not request.url.startswith(self.origin):",
+   "status": "timeout",
+   "seconds": 180.0
+  },
+  {
+   "module": "record",
+   "line": 72,
+   "kind": "2|and<->or",
+   "source_line": "if method in SAFE_METHODS or not request.url.startswith(self.origin):",
+   "status": "timeout",
+   "seconds": 180.0
+  },
+  {
+   "module": "record",
+   "line": 74,
+   "kind": "3|NotIn->In",
+   "source_line": "if getattr(request, \"resource_type\", \"\") not in (\"\", \"document\", \"fetch\", \"xhr\", \"other\"):",
+   "status": "killed",
+   "seconds": 13.1
+  },
+  {
+   "module": "record",
+   "line": 78,
+   "kind": "4|and<->or",
+   "source_line": "body = request.post_data or \"\"",
+   "status": "timeout",
+   "seconds": 180.0
+  },
+  {
+   "module": "record",
+   "line": 91,
+   "kind": "5|True->False",
+   "source_line": "return tuple(sorted({k for k, _v in parse_qsl(body, keep_blank_values=True)} - {\"csrfmiddl",
+   "status": "killed",
+   "seconds": 13.0
+  },
+  {
+   "module": "record",
+   "line": 107,
+   "kind": "6|and<->or",
+   "source_line": "name = re.sub(r\"[^0-9a-zA-Z_]\", \"_\", collection).strip(\"_\") or \"record\"",
+   "status": "killed",
+   "seconds": 3.8
+  },
+  {
+   "module": "record",
+   "line": 112,
+   "kind": "7|drop not",
+   "source_line": "elif name.endswith(\"s\") and not name.endswith(\"ss\"):",
+   "status": "killed",
+   "seconds": 3.3
+  },
+  {
+   "module": "record",
+   "line": 112,
+   "kind": "8|and<->or",
+   "source_line": "elif name.endswith(\"s\") and not name.endswith(\"ss\"):",
+   "status": "timeout",
+   "seconds": 180.0
+  },
+  {
+   "module": "record",
+   "line": 119,
+   "kind": "9|True->False",
+   "source_line": "return True",
+   "status": "killed",
+   "seconds": 3.1
+  },
+  {
+   "module": "record",
+   "line": 122,
+   "kind": "10|and<->or",
+   "source_line": "isinstance(v, str) and ISO_TIME.match(v) for v in values)",
+   "status": "killed",
+   "seconds": 12.0
+  },
+  {
+   "module": "record",
+   "line": 121,
+   "kind": "11|and<->or",
+   "source_line": "return bool(STAMP_NAME.search(name)) and bool(values) and all(",
+   "status": "killed",
+   "seconds": 3.0
+  },
+  {
+   "module": "record",
+   "line": 126,
+   "kind": "12|Eq->NotEq",
+   "source_line": "if str(record.get(\"id\")) == pk:",
+   "status": "timeout",
+   "seconds": 180.0
+  },
+  {
+   "module": "record",
+   "line": 129,
+   "kind": "13|drop not",
+   "source_line": "if isinstance(value, SCALAR) and not isinstance(value, bool) and str(value) == pk:",
+   "status": "killed",
+   "seconds": 10.0
+  },
+  {
+   "module": "record",
+   "line": 129,
+   "kind": "14|Eq->NotEq",
+   "source_line": "if isinstance(value, SCALAR) and not isinstance(value, bool) and str(value) == pk:",
+   "status": "killed",
+   "seconds": 10.2
+  },
+  {
+   "module": "record",
+   "line": 129,
+   "kind": "15|and<->or",
+   "source_line": "if isinstance(value, SCALAR) and not isinstance(value, bool) and str(value) == pk:",
+   "status": "killed",
+   "seconds": 10.5
+  },
+  {
+   "module": "record",
+   "line": 140,
+   "kind": "16|NotIn->In",
+   "source_line": "if k not in skip and isinstance(v, SCALAR) and not isinstance(v, bool) and v not in (\"\", N",
+   "status": "killed",
+   "seconds": 3.5
+  },
+  {
+   "module": "record",
+   "line": 140,
+   "kind": "17|drop not",
+   "source_line": "if k not in skip and isinstance(v, SCALAR) and not isinstance(v, bool) and v not in (\"\", N",
+   "status": "killed",
+   "seconds": 3.2
+  },
+  {
+   "module": "record",
+   "line": 140,
+   "kind": "18|NotIn->In",
+   "source_line": "if k not in skip and isinstance(v, SCALAR) and not isinstance(v, bool) and v not in (\"\", N",
+   "status": "killed",
+   "seconds": 3.2
+  },
+  {
+   "module": "record",
+   "line": 141,
+   "kind": "19|drop not",
+   "source_line": "and not _noisy(k, [v]) and not (isinstance(v, str) and ISO_TIME.match(v)) and str(v) != pk",
+   "status": "killed",
+   "seconds": 3.0
+  },
+  {
+   "module": "record",
+   "line": 141,
+   "kind": "20|and<->or",
+   "source_line": "and not _noisy(k, [v]) and not (isinstance(v, str) and ISO_TIME.match(v)) and str(v) != pk",
+   "status": "killed",
+   "seconds": 3.1
+  },
+  {
+   "module": "record",
+   "line": 141,
+   "kind": "21|drop not",
+   "source_line": "and not _noisy(k, [v]) and not (isinstance(v, str) and ISO_TIME.match(v)) and str(v) != pk",
+   "status": "killed",
+   "seconds": 3.1
+  },
+  {
+   "module": "record",
+   "line": 141,
+   "kind": "22|NotEq->Eq",
+   "source_line": "and not _noisy(k, [v]) and not (isinstance(v, str) and ISO_TIME.match(v)) and str(v) != pk",
+   "status": "killed",
+   "seconds": 3.1
+  },
+  {
+   "module": "record",
+   "line": 140,
+   "kind": "23|and<->or",
+   "source_line": "if k not in skip and isinstance(v, SCALAR) and not isinstance(v, bool) and v not in (\"\", N",
+   "status": "killed",
+   "seconds": 10.1
+  },
+  {
+   "module": "record",
+   "line": 143,
+   "kind": "24|In->NotIn",
+   "source_line": "usable.sort(key=lambda k: (min((rank[p] for p in rank if p in k.lower()), default=len(rank",
+   "status": "killed",
+   "seconds": 10.1
+  },
+  {
+   "module": "record",
+   "line": 144,
+   "kind": "25|drop not",
+   "source_line": "not isinstance(record[k], str), k))",
+   "status": "killed",
+   "seconds": 10.5
+  },
+  {
+   "module": "record",
+   "line": 147,
+   "kind": "26|Eq->NotEq",
+   "source_line": "if sum(1 for r in rows.values() if all(r.get(n) == record[n] for n in names)) == 1:",
+   "status": "killed",
+   "seconds": 10.5
+  },
+  {
+   "module": "record",
+   "line": 147,
+   "kind": "27|Eq->NotEq",
+   "source_line": "if sum(1 for r in rows.values() if all(r.get(n) == record[n] for n in names)) == 1:",
+   "status": "killed",
+   "seconds": 3.7
+  },
+  {
+   "module": "record",
+   "line": 162,
+   "kind": "28|In->NotIn",
+   "source_line": "if key in self.names:",
+   "status": "killed",
+   "seconds": 3.1
+  },
+  {
+   "module": "record",
+   "line": 167,
+   "kind": "29|In->NotIn",
+   "source_line": "while name in self.names.values():",
+   "status": "timeout",
+   "seconds": 180.0
+  },
+  {
+   "module": "record",
+   "line": 171,
+   "kind": "30|In->NotIn",
+   "source_line": "where = _identity(rows, pk, self.changed.get(collection, ())) if pk in rows else None",
+   "status": "killed",
+   "seconds": 3.3
+  },
+  {
+   "module": "record",
+   "line": 172,
+   "kind": "31|Is->IsNot",
+   "source_line": "if where is None:",
+   "status": "killed",
+   "seconds": 3.2
+  },
+  {
+   "module": "record",
+   "line": 173,
+   "kind": "32|and<->or",
+   "source_line": "pk_field = _pk_field(rows.get(pk, {}), pk) or \"id\"",
+   "status": "killed",
+   "seconds": 11.1
+  },
+  {
+   "module": "record",
+   "line": 190,
+   "kind": "33|Eq->NotEq",
+   "source_line": "if kind == \"updated\":",
+   "status": "killed",
+   "seconds": 3.3
+  },
+  {
+   "module": "record",
+   "line": 202,
+   "kind": "34|and<->or",
+   "source_line": "pk_field = _pk_field(before[collection][pk], pk) or \"id\"",
+   "status": "killed",
+   "seconds": 11.8
+  },
+  {
+   "module": "record",
+   "line": 207,
+   "kind": "35|and<->or",
+   "source_line": "effects.append(Deleted(collection, {(_pk_field(rows[pk], pk) or \"id\"): Ref(name)}))",
+   "status": "killed",
+   "seconds": 12.5
+  },
+  {
+   "module": "record",
+   "line": 216,
+   "kind": "36|Eq->NotEq",
+   "source_line": "if fname == _pk_field(record, pk) or value is None or fname in noise:",
+   "status": "killed",
+   "seconds": 3.2
+  },
+  {
+   "module": "record",
+   "line": 216,
+   "kind": "37|Is->IsNot",
+   "source_line": "if fname == _pk_field(record, pk) or value is None or fname in noise:",
+   "status": "killed",
+   "seconds": 4.1
+  },
+  {
+   "module": "record",
+   "line": 216,
+   "kind": "38|In->NotIn",
+   "source_line": "if fname == _pk_field(record, pk) or value is None or fname in noise:",
+   "status": "killed",
+   "seconds": 4.4
+  },
+  {
+   "module": "record",
+   "line": 216,
+   "kind": "39|and<->or",
+   "source_line": "if fname == _pk_field(record, pk) or value is None or fname in noise:",
+   "status": "killed",
+   "seconds": 4.2
+  },
+  {
+   "module": "record",
+   "line": 218,
+   "kind": "40|drop not",
+   "source_line": "if not isinstance(value, SCALAR) or (isinstance(value, str) and ISO_TIME.match(value)):",
+   "status": "killed",
+   "seconds": 4.1
+  },
+  {
+   "module": "record",
+   "line": 218,
+   "kind": "41|and<->or",
+   "source_line": "if not isinstance(value, SCALAR) or (isinstance(value, str) and ISO_TIME.match(value)):",
+   "status": "killed",
+   "seconds": 4.2
+  },
+  {
+   "module": "record",
+   "line": 218,
+   "kind": "42|and<->or",
+   "source_line": "if not isinstance(value, SCALAR) or (isinstance(value, str) and ISO_TIME.match(value)):",
+   "status": "killed",
+   "seconds": 4.2
+  },
+  {
+   "module": "record",
+   "line": 221,
+   "kind": "43|IsNot->Is",
+   "source_line": "if parent is not None:",
+   "status": "killed",
+   "seconds": 3.9
+  },
+  {
+   "module": "record",
+   "line": 225,
+   "kind": "44|drop not",
+   "source_line": "elif not _identifier_like(fname, value, before.get(collection, {})):",
+   "status": "killed",
+   "seconds": 3.8
+  },
+  {
+   "module": "record",
+   "line": 232,
+   "kind": "45|drop not",
+   "source_line": "if not any(isinstance(v, Ref) for v in created_where[key].values()):",
+   "status": "killed",
+   "seconds": 11.0
+  },
+  {
+   "module": "record",
+   "line": 236,
+   "kind": "46|and<->or",
+   "source_line": "pk_field = _pk_field(before.get(collection, {}).get(pk, {}), pk) or \"id\"",
+   "status": "killed",
+   "seconds": 10.5
+  },
+  {
+   "module": "record",
+   "line": 241,
+   "kind": "47|drop not",
+   "source_line": "empty = sorted(c for c in set(before) | set(after) if not before.get(c) and not after.get(",
+   "status": "killed",
+   "seconds": 10.7
+  },
+  {
+   "module": "record",
+   "line": 241,
+   "kind": "48|drop not",
+   "source_line": "empty = sorted(c for c in set(before) | set(after) if not before.get(c) and not after.get(",
+   "status": "killed",
+   "seconds": 10.7
+  },
+  {
+   "module": "record",
+   "line": 241,
+   "kind": "49|and<->or",
+   "source_line": "empty = sorted(c for c in set(before) | set(after) if not before.get(c) and not after.get(",
+   "status": "killed",
+   "seconds": 10.7
+  },
+  {
+   "module": "record",
+   "line": 252,
+   "kind": "50|NotIn->In",
+   "source_line": "if \"{\" not in path and bound:",
+   "status": "killed",
+   "seconds": 10.3
+  },
+  {
+   "module": "record",
+   "line": 252,
+   "kind": "51|and<->or",
+   "source_line": "if \"{\" not in path and bound:",
+   "status": "killed",
+   "seconds": 10.4
+  },
+  {
+   "module": "record",
+   "line": 254,
+   "kind": "52|Gt->LtE",
+   "source_line": "strings = [v for e in effects for v in getattr(e, \"set\", {}).values() if isinstance(v, str",
+   "status": "killed",
+   "seconds": 10.6
+  },
+  {
+   "module": "record",
+   "line": 254,
+   "kind": "53|and<->or",
+   "source_line": "strings = [v for e in effects for v in getattr(e, \"set\", {}).values() if isinstance(v, str",
+   "status": "killed",
+   "seconds": 13.5
+  },
+  {
+   "module": "record",
+   "line": 256,
+   "kind": "54|Gt->LtE",
+   "source_line": "if isinstance(v, str) and len(v) > 12]",
+   "status": "killed",
+   "seconds": 14.2
+  },
+  {
+   "module": "record",
+   "line": 256,
+   "kind": "55|and<->or",
+   "source_line": "if isinstance(v, str) and len(v) > 12]",
+   "status": "killed",
+   "seconds": 3.3
+  },
+  {
+   "module": "record",
+   "line": 262,
+   "kind": "56|and<->or",
+   "source_line": "intent=intent or \"recorded task\",",
+   "status": "killed",
+   "seconds": 15.4
+  },
+  {
+   "module": "record",
+   "line": 278,
+   "kind": "57|and<->or",
+   "source_line": "if isinstance(value, str) and re.fullmatch(r\"[<\\[]?[0-9a-f-]{16,}[@>\\]]?.*\", value, re.I):",
+   "status": "killed",
+   "seconds": 3.3
+  },
+  {
+   "module": "record",
+   "line": 279,
+   "kind": "58|True->False",
+   "source_line": "return True",
+   "status": "timeout",
+   "seconds": 180.1
+  },
+  {
+   "module": "record",
+   "line": 288,
+   "kind": "59|drop not",
+   "source_line": "if isinstance(value, bool) or not isinstance(value, (str, int)):",
+   "status": "killed",
+   "seconds": 3.7
+  },
+  {
+   "module": "record",
+   "line": 288,
+   "kind": "60|and<->or",
+   "source_line": "if isinstance(value, bool) or not isinstance(value, (str, int)):",
+   "status": "killed",
+   "seconds": 15.6
+  },
+  {
+   "module": "record",
+   "line": 293,
+   "kind": "61|NotEq->Eq",
+   "source_line": "if collection != own and text in rows and stem and stem in (_singular(collection).lower(),",
+   "status": "killed",
+   "seconds": 3.6
+  },
+  {
+   "module": "record",
+   "line": 293,
+   "kind": "62|In->NotIn",
+   "source_line": "if collection != own and text in rows and stem and stem in (_singular(collection).lower(),",
+   "status": "killed",
+   "seconds": 3.4
+  },
+  {
+   "module": "record",
+   "line": 293,
+   "kind": "63|In->NotIn",
+   "source_line": "if collection != own and text in rows and stem and stem in (_singular(collection).lower(),",
+   "status": "killed",
+   "seconds": 3.5
+  },
+  {
+   "module": "record",
+   "line": 293,
+   "kind": "64|and<->or",
+   "source_line": "if collection != own and text in rows and stem and stem in (_singular(collection).lower(),",
+   "status": "killed",
+   "seconds": 3.4
+  },
+  {
+   "module": "record",
+   "line": 306,
+   "kind": "65|Eq->NotEq",
+   "source_line": "if collection == parent:",
+   "status": "timeout",
+   "seconds": 180.0
+  },
+  {
+   "module": "record",
+   "line": 312,
+   "kind": "66|In->NotIn",
+   "source_line": "if stem in names and any(str(r.get(fname)) in keys for r in rows if r.get(fname) is not No",
+   "status": "killed",
+   "seconds": 16.5
+  },
+  {
+   "module": "record",
+   "line": 312,
+   "kind": "67|In->NotIn",
+   "source_line": "if stem in names and any(str(r.get(fname)) in keys for r in rows if r.get(fname) is not No",
+   "status": "killed",
+   "seconds": 17.4
+  },
+  {
+   "module": "record",
+   "line": 312,
+   "kind": "68|IsNot->Is",
+   "source_line": "if stem in names and any(str(r.get(fname)) in keys for r in rows if r.get(fname) is not No",
+   "status": "killed",
+   "seconds": 17.4
+  },
+  {
+   "module": "record",
+   "line": 312,
+   "kind": "69|and<->or",
+   "source_line": "if stem in names and any(str(r.get(fname)) in keys for r in rows if r.get(fname) is not No",
+   "status": "killed",
+   "seconds": 16.9
+  },
+  {
+   "module": "record",
+   "line": 323,
+   "kind": "70|drop not",
+   "source_line": "\"the recording changed business data\": not diff(before, after, contract.ignore).empty,",
+   "status": "killed",
+   "seconds": 4.2
+  },
+  {
+   "module": "record",
+   "line": 324,
+   "kind": "71|drop not",
+   "source_line": "\"preconditions resolve on the recording\": not contract.check_preconditions(before),",
+   "status": "killed",
+   "seconds": 3.5
+  },
+  {
+   "module": "record",
+   "line": 342,
+   "kind": "72|and<->or",
+   "source_line": "lines += [f\"* {n}\" for n in notes] or [\"(no notes)\"]",
+   "status": "killed",
+   "seconds": 16.1
+  },
+  {
+   "module": "record",
+   "line": 347,
+   "kind": "73|NotEq->Eq",
+   "source_line": "lines += [f\"            Exists({r.collection!r}, {where(r.where)}\" + (f\", count={r.count}\"",
+   "status": "killed",
+   "seconds": 16.4
+  },
+  {
+   "module": "record",
+   "line": 355,
+   "kind": "74|NotEq->Eq",
+   "source_line": "+ (f\", count={e.count}\" if e.count != 1 else \"\") + \"),\")",
+   "status": "killed",
+   "seconds": 16.7
+  },
+  {
+   "module": "record",
+   "line": 361,
+   "kind": "75|NotEq->Eq",
+   "source_line": "lines += [f\"            Write({w.path!r}, {w.method!r}\" + (f\", count={w.count}\" if w.count",
+   "status": "timeout",
+   "seconds": 180.0
+  },
+  {
+   "module": "audit",
+   "line": 15,
+   "kind": "0|True->False",
+   "source_line": "payload = prev + json.dumps(body, sort_keys=True, ensure_ascii=False, default=str)",
+   "status": "killed",
+   "seconds": 16.3
+  },
+  {
+   "module": "audit",
+   "line": 15,
+   "kind": "1|False->True",
+   "source_line": "payload = prev + json.dumps(body, sort_keys=True, ensure_ascii=False, default=str)",
+   "status": "timeout",
+   "seconds": 180.0
+  },
+  {
+   "module": "audit",
+   "line": 25,
+   "kind": "2|drop not",
+   "source_line": "if not self.path.exists():",
+   "status": "killed",
+   "seconds": 2.5
+  },
+  {
+   "module": "audit",
+   "line": 36,
+   "kind": "3|True->False",
+   "source_line": "self.path.parent.mkdir(parents=True, exist_ok=True)",
+   "status": "killed",
+   "seconds": 12.7
+  },
+  {
+   "module": "audit",
+   "line": 36,
+   "kind": "4|True->False",
+   "source_line": "self.path.parent.mkdir(parents=True, exist_ok=True)",
+   "status": "killed",
+   "seconds": 2.6
+  },
+  {
+   "module": "audit",
+   "line": 40,
+   "kind": "5|False->True",
+   "source_line": "handle.write(json.dumps(entry, ensure_ascii=False, default=str) + \"\\n\")",
+   "status": "killed",
+   "seconds": 13.6
+  },
+  {
+   "module": "audit",
+   "line": 44,
+   "kind": "6|drop not",
+   "source_line": "if not self.path.exists():",
+   "status": "killed",
+   "seconds": 2.6
+  },
+  {
+   "module": "audit",
+   "line": 54,
+   "kind": "7|NotEq->Eq",
+   "source_line": "if entry.get(\"prev\") != prev or entry.get(\"hash\") != _hash(prev, entry.get(\"body\", {})):",
+   "status": "killed",
+   "seconds": 2.5
+  },
+  {
+   "module": "audit",
+   "line": 54,
+   "kind": "8|NotEq->Eq",
+   "source_line": "if entry.get(\"prev\") != prev or entry.get(\"hash\") != _hash(prev, entry.get(\"body\", {})):",
+   "status": "killed",
+   "seconds": 2.7
+  },
+  {
+   "module": "audit",
+   "line": 54,
+   "kind": "9|and<->or",
+   "source_line": "if entry.get(\"prev\") != prev or entry.get(\"hash\") != _hash(prev, entry.get(\"body\", {})):",
+   "status": "killed",
+   "seconds": 2.8
+  },
+  {
+   "module": "audit",
+   "line": 55,
+   "kind": "10|False->True",
+   "source_line": "return False, index",
+   "status": "killed",
+   "seconds": 2.6
+  },
+  {
+   "module": "audit",
+   "line": 57,
+   "kind": "11|True->False",
+   "source_line": "return True, None",
+   "status": "killed",
+   "seconds": 2.5
+  }
+ ]
+}

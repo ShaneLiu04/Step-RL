@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import socket
 import sqlite3
 import subprocess
 import time
@@ -19,6 +20,15 @@ from typing import List, Optional
 REPO = Path(__file__).resolve().parents[3]
 PROJECT = REPO / "integrations" / "django_helpdesk"
 LOCAL_LOGIN = "local-eval-only"
+
+
+def free_port() -> int:
+    """A TCP port nobody is listening on right now (tests must not hard-code one:
+    a crashed earlier run or a parallel shard would collide with it)."""
+
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
 
 
 def helpdesk_python() -> Optional[str]:

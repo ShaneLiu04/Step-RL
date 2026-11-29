@@ -62,13 +62,24 @@ class World:
     def __init__(self) -> None:
         self.state = state()
         self.plans = []
+        self.reads = 0
 
     async def read(self):
+        self.reads += 1
         return copy.deepcopy(self.state)
 
     async def read_planned(self, plan: ReadPlan):
+        self.reads += 1
         self.plans.append(plan)
         return plan.trim(copy.deepcopy(self.state))
+
+    async def watcher_read(self, since: int, reads: int = 2, cap: float = 10.0) -> None:
+        """Wait until the shell has read ``reads`` more times (not a wall-clock guess)."""
+
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + cap
+        while self.reads < since + reads and loop.time() < deadline:
+            await asyncio.sleep(0.005)
 
     def close(self, pk: str, extra=None):
         self.state["items"][pk]["status"] = "closed"
@@ -118,7 +129,7 @@ def test_pushdown_reader_gives_the_same_outcome_and_reads_only_the_scope():
 
     async def executor_for(world):
         async def go(bindings):
-            await asyncio.sleep(0.05)  # a real executor takes a while; the watcher reads meanwhile
+            await world.watcher_read(world.reads)  # a real executor takes a while; the watcher reads meanwhile
             world.close(bindings["item"])
             return Claim(True)
         return go

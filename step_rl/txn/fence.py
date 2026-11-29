@@ -84,7 +84,7 @@ Listener = Callable[[FenceEvent], Any]
 
 
 class WriteFence:
-    def __init__(self, origin: str, *, clock: Callable[[], float] = time.monotonic,
+    def __init__(self, origin: str, *, clock: Callable[[], float] = time.perf_counter,
                  on_event: Optional[Listener] = None) -> None:
         self.origin = origin.rstrip("/")
         self.clock = clock

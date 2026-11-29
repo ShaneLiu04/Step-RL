@@ -206,7 +206,9 @@ async def _watch(read: Read, history: List[Tuple[float, Snapshot]], interval: fl
                 change = diff(history[-1][1], snapshot, ignore)
                 if not change.empty:
                     emit("state", phase=WATCH, delta=change.summary())
-            history.append((time.monotonic(), snapshot))
+            # perf_counter, like the fence: time.monotonic ticks every 15.6 ms on Windows, so a
+            # snapshot taken *before* the first write could tie with it and be dropped from the baseline
+            history.append((time.perf_counter(), snapshot))
         try:
             await asyncio.wait_for(stop.wait(), interval)
         except asyncio.TimeoutError:

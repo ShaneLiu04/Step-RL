@@ -12,7 +12,7 @@
 [![Unified suite](https://img.shields.io/badge/Unified%20suite-30%2F30%20%C2%B7%200%20LLM-22C55E.svg)](#实测结果)
 [![AR037](https://img.shields.io/badge/AR037-django--helpdesk%20%C2%B7%20unmodified%20%C2%B7%20false%20success%2080%25%20%E2%86%92%200%25-22C55E.svg)](docs/results/AR037_report.md)
 [![AR038](https://img.shields.io/badge/AR038-zero--compensator%20start%20%C2%B7%20scoped%20reads%2049%C3%97%20%C2%B7%20hand--off-22C55E.svg)](docs/results/AR038_report.md)
-[![Tests](https://img.shields.io/badge/pytest-699%20passed-22C55E.svg)](tests/)
+[![Tests](https://img.shields.io/badge/pytest-766%20passed-22C55E.svg)](tests/)
 [![License: PolyForm Strict 1.0.0](https://img.shields.io/badge/License-PolyForm%20Strict%201.0.0%20%C2%B7%20%E7%A6%81%E6%AD%A2%E5%95%86%E7%94%A8-d73a49.svg)](#许可证源码公开禁止商用禁止剽窃)
 
 **让任何浏览器 Agent 的写操作，变成可验证、可回滚、可审计的事务。**
@@ -480,7 +480,8 @@ step-rl studio                   # 4. 打开 http://127.0.0.1:8765
 | `step-rl helpdesk-eval --executor scripted --trials 30` | **900 行**（750 次试验，含 5 类有干扰场景）· 未修改的 django-helpdesk 2.6.2 · 假成功 C/D **0/150**（A/B 120/150）· 审计链 545 条完整（[报告](docs/results/AR037_report.md)） |
 | `step-rl helpdesk-eval --runs F --trials 30` | AR038 一级接入（零补偿器）· 180 次试验 · 326 s · 假成功 / 静默损坏 / 不可逆伤害 **0/150** · 60 次升级全部带交接包与现场截图 · 审计链 180 条完整（[报告](docs/results/AR038_report.md)） |
 | `python scripts/ar038_pushdown_bench.py` | ReadPlan 下推，真实 django-helpdesk REST API：12 / 200 / 1000 张工单，全量 35 / 992 / 14,487 ms → 下推 14 / 67 / 297 ms，请求数 2 / 16 / 80 → 1（[数据](docs/results/AR038_pushdown.json)） |
-| `pytest tests -q` | **699 passed**，3 skipped（可选依赖 transformers / imagehash；含 AR037 / AR038 真实 django-helpdesk + Edge 测试与 Studio 事务观察台测试）· 378 s |
+| `pytest tests -q` | **766 passed**，3 skipped（可选依赖 transformers / imagehash；含 AR037 / AR038 真实 django-helpdesk + Edge 测试、Studio 事务观察台测试与 AR039 模型化 / 缺口测试）· 383 s；`python scripts/pytest_shards.py -j 8` 分片并行 146 s |
+| `python scripts/mutation_probe.py -j 8` | AR039 变异探测，`txn` 8 个模块 314 个变异：首次诚实运行幸存 89 个（检出 72%），补测试后 0 个幸存（21 个靠超时检出）· 未变异对照组全部幸存。**测试是照着幸存者写的，这个数是调到饱和的，不是独立的质量度量**（[说明](docs/TESTING.md)） |
 | `ruff check --no-cache step_rl tests scripts` | All checks passed |
 | `step-rl privacy-scan` | CLEAN |
 | AR035 语句覆盖（标准库 `sys.settrace` 测量） | `catalog_registry.py` 100% · `backend.py` 100% · `session.py` 90.6% · `jd.py` 86.5%（未覆盖行均为 AR035 之前的既有代码） |
@@ -611,7 +612,7 @@ banner 与架构图由 `scripts/showcase/banner.html`、`architecture.html` 经�
 
 1. 新能力优先放入 `step_rl/edge/`，保持旧接口兼容；新站点实现 `SiteBackend`，不要在核心模块里引用站点数据。
 2. 必须附带真实测试；不得提交未经验证的指标，展示素材的字幕必须来自真实运行结果。
-3. 提交前：`ruff check --no-cache step_rl tests scripts && pytest tests -q && step-rl privacy-scan`。
+3. 提交前：`ruff check --no-cache step_rl tests scripts && pytest tests -q && step-rl privacy-scan`。机器忙或想快一点：`python scripts/pytest_shards.py -j 8`；新增含计时的测试，请先用 `python scripts/flake_hunt.py <测试文件> --rounds 8` 在 CPU 饱和下跑一遍（方法与已知限制见 [docs/TESTING.md](docs/TESTING.md)）。
 4. PR 说明动机、真实执行证据，以及对 `step-rl eval --suite unified` 的影响。
 5. **贡献的授权**：版权人额外允许你为向本仓库提交 Issue / PR 而 fork 并修改代码（仅限此目的）。提交 PR 即表示你确认贡献为本人原创，并授予版权人以任何许可证（包括商业许可）使用、修改和再许可该贡献的权利。
 

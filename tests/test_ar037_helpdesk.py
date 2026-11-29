@@ -103,12 +103,12 @@ def test_real_helpdesk_fence_watch_and_repair(tmp_path: Path):
     python = _environment()
     from step_rl.integrations.django_helpdesk import experiment as ex
     from step_rl.integrations.django_helpdesk.adapter import oracle_state
-    from step_rl.integrations.django_helpdesk.host import HelpdeskHost
+    from step_rl.integrations.django_helpdesk.host import HelpdeskHost, free_port
 
     async def main():
         from playwright.async_api import async_playwright
 
-        host = HelpdeskHost(python, tmp_path, 8790).start()
+        host = HelpdeskHost(python, tmp_path, free_port()).start()
         try:
             initial = oracle_state(host.template)
             async with async_playwright() as pw:

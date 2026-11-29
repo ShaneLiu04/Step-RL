@@ -168,7 +168,7 @@ def test_studio_inspector_runs_a_scenario_and_answers_a_choice(monkeypatch, tmp_
 
 
 def test_real_helpdesk_scoped_reads_and_level_one_integration(tmp_path):
-    from step_rl.integrations.django_helpdesk.host import HelpdeskHost, helpdesk_python
+    from step_rl.integrations.django_helpdesk.host import HelpdeskHost, free_port, helpdesk_python
 
     python = helpdesk_python()
     if not python:
@@ -178,7 +178,7 @@ def test_real_helpdesk_scoped_reads_and_level_one_integration(tmp_path):
     from step_rl.integrations.django_helpdesk.adapter import oracle_state
     from step_rl.integrations.django_helpdesk.adapter import snapshot_reader as desk_reader
 
-    host = HelpdeskHost(python, tmp_path, 8791).start()
+    host = HelpdeskHost(python, tmp_path, free_port()).start()
     try:
         initial = oracle_state(host.template)
         plan = ex.make_plan("clean", 0, initial)

@@ -41,9 +41,20 @@ def state():
 class World:
     def __init__(self) -> None:
         self.state = state()
+        self.reads = 0
 
     async def read(self):
+        self.reads += 1
         return copy.deepcopy(self.state)
+
+    async def watcher_saw(self, since: int, reads: int = 2, cap: float = 10.0) -> None:
+        """Block until the shell has read the world ``reads`` more times.  The
+        executor waits on this instead of a wall-clock sleep, so the test does not
+        depend on how busy the machine is (a starved watcher simply reads later)."""
+
+        deadline = asyncio.get_running_loop().time() + cap
+        while self.reads < since + reads and asyncio.get_running_loop().time() < deadline:
+            await asyncio.sleep(0.005)
 
 
 def close_contract(name: str = "alpha", owner: str = "p") -> Contract:
@@ -130,15 +141,21 @@ def test_fence_stops_a_wrong_record_write_before_it_happens():
 # -- concurrent edits ------------------------------------------------------------------
 
 
-def stale_form(world: World, fence, colleague_prio: int = 1):
-    """Load the form, a colleague escalates meanwhile, submit the stale priority."""
+def stale_form(world: World, fence, colleague_prio: int = 1, watched: bool = False):
+    """Load the form, a colleague escalates meanwhile, submit the stale priority.
+    ``watched``: the shell is polling, so submit only after it has looked at the
+    colleague's edit (deterministic, unlike sleeping and hoping)."""
 
     async def executor(bindings):
         pk = bindings["item"]
         loaded = copy.deepcopy(world.state["items"][pk])
-        await asyncio.sleep(0.02)
+        await asyncio.sleep(0.01)
         world.state["items"][pk]["prio"] = colleague_prio  # someone else's write
-        await asyncio.sleep(0.08)
+        mark = world.reads
+        if watched:
+            await world.watcher_saw(mark)
+        else:
+            await asyncio.sleep(0.05)
         if fence is not None:
             fence.decide("POST", f"{ORIGIN}/items/{pk}/update/")
         world.state["items"][pk].update(status="closed", prio=loaded["prio"])
@@ -171,7 +188,7 @@ def test_watch_attributes_the_concurrent_edit_and_repair_restores_only_it():
     world = World()
     world.state["items"]["b"]["owner"] = "x"
     fence, calls = WriteFence(ORIGIN), []
-    result = run(run_transaction(close_contract(), stale_form(world, fence), world.read, settle=FAST,
+    result = run(run_transaction(close_contract(), stale_form(world, fence, watched=True), world.read, settle=FAST,
                                  compensator=restoring(world, calls), fence=fence, watch=0.01, repair=True))
     assert result.outcome is Outcome.REPAIRED and result.succeeded and not result.claim_mismatch
     assert result.attempts[0].concurrent["updated"]["items"]["a"] == {"prio": [3, 1]}
@@ -184,7 +201,7 @@ def test_without_repair_the_whole_write_is_undone_towards_the_concurrent_baselin
     world = World()
     world.state["items"]["b"]["owner"] = "x"
     fence, calls = WriteFence(ORIGIN), []
-    result = run(run_transaction(close_contract(), stale_form(world, fence), world.read, settle=FAST,
+    result = run(run_transaction(close_contract(), stale_form(world, fence, watched=True), world.read, settle=FAST,
                                  compensator=restoring(world, calls), fence=fence, watch=0.01))
     assert result.outcome is Outcome.COMPENSATED
     assert world.state["items"]["a"]["status"] == "open" and world.state["items"]["a"]["prio"] == 1
