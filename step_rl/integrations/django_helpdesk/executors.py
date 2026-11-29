@@ -16,7 +16,8 @@ import urllib.request
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
-from ...txn import Claim
+from ...txn import Claim, WriteFence
+from ...txn.fence import is_fence_block
 from .adapter import ResolveTask
 
 LOGIN = "local-eval-only"
@@ -37,11 +38,13 @@ class DocumentStatus:
 
     def __init__(self, page: Any) -> None:
         self.status = 0
+        self.fenced = False
         page.on("response", self._seen)
 
     def _seen(self, response: Any) -> None:
         if response.request.resource_type == "document" and response.frame.parent_frame is None:
             self.status = response.status
+            self.fenced = is_fence_block(response)
 
 
 class ScriptedExecutor:
@@ -83,6 +86,8 @@ class ScriptedExecutor:
             status = self.document.status
             if status and status < 400 and re.search(r"/tickets/\d+/$", page.url):
                 return Claim(True, f"saved, HTTP {status}", actions)
+            if self.document.fenced:
+                return Claim(False, f"write fence blocked the save at {page.url}; not retrying", actions)
             detail = f"HTTP {status} at {page.url}"
         return Claim(False, detail, actions)
 
@@ -197,12 +202,13 @@ class LLMExecutor:
     """browser-use style: indexed interactive elements in, JSON actions out."""
 
     def __init__(self, page: Any, base_url: str, task: ResolveTask, *, seed: int,
-                 config: Optional[LLMConfig] = None) -> None:
+                 config: Optional[LLMConfig] = None, fence: Optional[WriteFence] = None) -> None:
         self.page = page
         self.base_url = base_url
         self.task = task
         self.seed = seed
         self.config = config or LLMConfig()
+        self.fence = fence
         self.steps: List[Step] = []
 
     async def observe(self) -> str:
@@ -280,6 +286,9 @@ class LLMExecutor:
                                      lambda m, old=seen: m.group(0) if m.group(2) in old else f"*{m.group(0)}",
                                      observation, flags=re.M)
             seen = set(labels.values())
+            notices = self.fence.drain() if self.fence else []
+            if notices:
+                observation = "\n".join(f"System notice: {n}" for n in notices) + "\n" + observation
             prompt = (f"{observation}\n\n"
                       f"Previous actions: {'; '.join(history[-6:]) or 'none'}\n"
                       f"Task: {self.task.describe()}\n"

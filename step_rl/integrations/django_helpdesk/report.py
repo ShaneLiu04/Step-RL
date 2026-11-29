@@ -17,9 +17,11 @@ MEANING = {
     "S": "AR036 外壳：作用域内差分验证，失败就整体补偿回滚",
     "C": "AR037 外壳：写入围栏 + 执行期间并发观察 + 只修复多余改动",
     "D": "C 的基础上允许重试一次",
+    "F": "AR038 一级接入：只配契约 + 写入围栏，不写补偿器；验证不过就带交接包升级给人",
 }
-SHORT = {"A": "A 信任自述", "B": "B 只验效果", "S": "S AR036 外壳", "C": "C AR037 外壳", "D": "D AR037 外壳 + 重试"}
-ORDER = "ABSCD"
+SHORT = {"A": "A 信任自述", "B": "B 只验效果", "S": "S AR036 外壳", "C": "C AR037 外壳", "D": "D AR037 外壳 + 重试",
+         "F": "F 契约 + 围栏（零补偿器）"}
+ORDER = "ABSCDF"
 
 
 def _rows(payload: Dict[str, Any], executor: str) -> List[Dict[str, Any]]:
@@ -62,7 +64,7 @@ def _end_states(rows: List[Dict[str, Any]], conditions: str, scenarios: List[str
 
 
 def _outcomes(rows: List[Dict[str, Any]], conditions: str, scenarios: List[str]) -> List[str]:
-    shells = [c for c in conditions if c in "SCD"]
+    shells = [c for c in conditions if c in "SCDF"]
     lines = ["| 场景 | " + " | ".join(SHORT[c] for c in shells) + " |", "|" + "---|" * (len(shells) + 1)]
     for s in scenarios:
         cells = []
@@ -111,13 +113,35 @@ def llm_behaviour(transcripts: Path) -> Dict[str, Any]:
             "median_step_seconds": sorted(seconds)[len(seconds) // 2] if seconds else None}
 
 
-def write_report(payload: Dict[str, Any], path: Path, transcripts: Optional[Path] = None) -> str:
+TITLES = {
+    "AR037": "AR037 实验报告：把 AR036 事务层放到作者不控制的开源业务系统上",
+    "AR038": "AR038 实验报告：一级接入（只配契约 + 写入围栏，零补偿器）在 django-helpdesk 上",
+}
+
+
+def _handoffs(rows: List[Dict[str, Any]], scenarios: List[str]) -> List[str]:
+    out = ["| 场景 | 结局 | 交接包 | 附现场截图与浏览器会话 | 读取请求数（中位） |", "|---|---|---|---|---|"]
+    for s in scenarios:
+        sel = [r for r in rows if r["scenario"] == s]
+        outcomes = ", ".join(f"{k} {n}" for k, n in Counter(r["outcome"] for r in sel).most_common())
+        reads = sorted(r.get("api_reads", 0) for r in sel)
+        out.append(f"| {LABEL[s]} | {outcomes} | {sum(bool(r.get('handoff')) for r in sel)}/{len(sel)} "
+                   f"| {sum(bool(r.get('handoff_evidence')) for r in sel)}/{len(sel)} | {reads[len(reads) // 2]} |")
+    headlines = Counter(r["handoff"] for r in rows if r.get("handoff"))
+    if headlines:
+        out += ["", "交接包标题（原文）：" + "；".join(f"“{h}” × {n}" for h, n in headlines.most_common(3))]
+    return out
+
+
+def write_report(payload: Dict[str, Any], path: Path, transcripts: Optional[Path] = None,
+                 source: str = "AR037_helpdesk_eval.json") -> str:
     meta = payload.get("meta", {})
     executors = sorted({r["executor"] for r in payload["rows"]}, key=lambda e: e != "scripted")
+    prefix = Path(source).stem.split("_")[0]
     out: List[str] = [
-        "# AR037 实验报告：把 AR036 事务层放到作者不控制的开源业务系统上",
+        f"# {TITLES.get(prefix, TITLES['AR037'])}",
         "",
-        "> 由 `step-rl helpdesk-eval` 生成，所有数字来自 `AR037_helpdesk_eval.json`。",
+        f"> 由 `step-rl helpdesk-eval` 生成，所有数字来自 `{source}`。",
         "> 被测系统：**django-helpdesk 2.6.2**（BSD 许可，[github.com/django-helpdesk/django-helpdesk]"
         "(https://github.com/django-helpdesk/django-helpdesk)），配 Django 5.2 与 DRF 3.18，从 PyPI 安装进独立虚拟环境，"
         "**未修改任何一行上游代码**。每个工作者各起一个真实的 `manage.py runserver` 和一个真实 Edge 浏览器。",
@@ -175,17 +199,23 @@ def write_report(payload: Dict[str, Any], path: Path, transcripts: Optional[Path
         out += [f"### {section}.2 逐场景终态分布", "",
                 "✓ = 正确完成，○ = 未完成但没有造成损坏，✗ = 数据被改坏或发生了不可逆伤害。", ""]
         out += _end_states(rows, conditions, scenarios) + [""]
-        if any(c in conditions for c in "SCD"):
+        if any(c in conditions for c in "SCDF"):
             out += [f"### {section}.3 事务外壳的结局", ""] + _outcomes(rows, conditions, scenarios) + [""]
+        level_one = [r for r in rows if r["condition"] == "F"]
+        if level_one:
+            out += ["#### 一级接入：停下来的事务交给谁、带了什么", "",
+                    "F 不配补偿器：验证不过就停在原地，把可读的改动说明、业务界面深链接、现场截图和执行器的"
+                    "浏览器会话打成交接包。读取走 ReadPlan 下推：定位目标时全量读一次，之后只读绑定的那张工单。", ""]
+            out += _handoffs(level_one, scenarios) + [""]
         out += [f"### {section}.4 损坏是什么（每格最多列 3 种，按出现次数排序）", "",
                 "| 场景 | " + " | ".join(SHORT[c] for c in conditions) + " |",
                 "|" + "---|" * (len(conditions) + 1)]
         for s in faulty:
             out.append(f"| {LABEL[s]} | " + " | ".join(_issues(rows, c, s) for c in conditions) + " |")
         out.append("")
-        concurrent = [r for r in rows if r["condition"] in "CD" and r["foreign_applied"]]
+        concurrent = [r for r in rows if r["condition"] in "CDF" and r["foreign_applied"]]
         if concurrent:
-            out += [f"并发写入的归因：在发生了并发写入的 C/D 试验里，外壳在执行器第一次写入**之前**就观测到它的比例是 "
+            out += [f"并发写入的归因：在发生了并发写入的 C/D/F 试验里，外壳在执行器第一次写入**之前**就观测到它的比例是 "
                     f"{_rate(concurrent, lambda r: r['concurrent_seen'])}。没有观测到的那部分，外壳会把它当成自己的写入。", ""]
         clean = [r for r in rows if r["scenario"] == "clean"]
         if clean:

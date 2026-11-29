@@ -7,8 +7,8 @@ explained by a declared effect, otherwise it is collateral damage.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, List, Mapping, Sequence, Set, Tuple, Union
+from dataclasses import dataclass, field, replace
+from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Set, Tuple, Union
 
 from .snapshot import Delta, Record, Snapshot, diff
 
@@ -22,14 +22,33 @@ class Ref:
     name: str
 
 
+class Key(str):
+    """A resolved :class:`Ref`.  Snapshot keys are text, but systems report
+    foreign keys as numbers (``"parent": 3``) as often as text, so a key equals
+    any value with the same text form."""
+
+    def __eq__(self, other: object) -> bool:
+        return other is not None and not isinstance(other, bool) and str.__eq__(self, str(other))
+
+    __hash__ = str.__hash__
+
+
+_UNBOUND = object()  # an unresolved reference matches nothing rather than everything
+
+
 def _bind(where: Where, bindings: Mapping[str, str]) -> Dict[str, Any]:
     resolved = {}
     for key, value in where.items():
         if isinstance(value, Ref):
-            # An unresolved reference matches nothing rather than everything.
-            value = bindings.get(value.name, object())
+            value = Key(bindings[value.name]) if value.name in bindings else _UNBOUND
         resolved[key] = value
     return resolved
+
+
+def _equal(value: Any, expected: Any) -> bool:
+    if isinstance(expected, Key):
+        return expected == value
+    return value == expected
 
 
 def matches(record: Record, where: Where) -> bool:
@@ -38,24 +57,70 @@ def matches(record: Record, where: Where) -> bool:
         if callable(expected):
             if not expected(value):
                 return False
-        elif value != expected:
+        elif not _equal(value, expected):
             return False
     return True
 
 
-def select(snapshot: Snapshot, collection: str, where: Where) -> List[str]:
+def _show(value: Any) -> str:
+    return f"{value!r} ({type(value).__name__})"
+
+
+def mismatches(record: Record, where: Where) -> List[str]:
+    """Why ``record`` does not match ``where``, one line per field.  A value
+    with the right text but the wrong type is called out: it is the classic
+    silent miss (``'3'`` from a form against ``3`` from an API)."""
+
+    reasons = []
+    for name, expected in where.items():
+        value = record.get(name)
+        if callable(expected):
+            if not expected(value):
+                reasons.append(f"{name}: {value!r} fails the predicate")
+        elif expected is _UNBOUND:
+            reasons.append(f"{name}: reference is unbound")
+        elif not _equal(value, expected):
+            hint = ""
+            if value is not None and str(value) == str(expected) and type(value) is not type(expected):
+                hint = " - same text, different type: declare the value as the system reports it"
+            reasons.append(f"{name}: expected {_show(expected)}, got {_show(value)}{hint}")
+    return reasons
+
+
+def closest(rows: Mapping[str, Record], where: Where, limit: int = 3) -> List[Tuple[str, List[str]]]:
+    """Records that miss ``where`` by the fewest fields (at most half of them)."""
+
+    scored = []
+    for pk, record in rows.items():
+        reasons = mismatches(record, where)
+        if reasons and len(reasons) * 2 <= max(1, len(where)):
+            scored.append((len(reasons), pk, reasons))
+    scored.sort(key=lambda item: (item[0], item[1]))
+    return [(pk, reasons) for _n, pk, reasons in scored[:limit]]
+
+
+def _near_miss(rows: Mapping[str, Record], where: Where) -> str:
+    found = closest(rows, where, limit=2)
+    if not found:
+        return ""
+    return "; closest: " + " | ".join(f"{pk} ({', '.join(reasons)})" for pk, reasons in found)
+
+
+def select(snapshot: Snapshot, collection: str, where: Where, pk: str = "") -> List[str]:
     rows = snapshot.get(collection, {})
-    return sorted(pk for pk, record in rows.items() if matches(record, where))
+    return sorted(key for key, record in rows.items() if (not pk or key == pk) and matches(record, where))
 
 
 @dataclass(frozen=True)
 class Exists:
-    """Precondition: exactly ``count`` records match - otherwise do nothing."""
+    """Precondition: exactly ``count`` records match - otherwise do nothing.
+    ``pk`` pins the match to one record (a human's disambiguation choice)."""
 
     collection: str
     where: Where
     count: int = 1
     bind: str = ""
+    pk: str = ""
 
 
 @dataclass(frozen=True)
@@ -149,13 +214,21 @@ class Contract:
     scope: Sequence[Scope] = ()  # empty: the whole snapshot is ours
     writes: Sequence[Write] = ()  # what a WriteFence lets through; empty: no fence
 
-    def split(self, before: Snapshot, after: Snapshot) -> Tuple[Delta, Delta]:
+    def pinned(self, choices: Mapping[str, str]) -> "Contract":
+        """The same contract with ``bind -> pk`` choices fixed on its preconditions."""
+
+        require = [replace(rule, pk=str(choices[rule.bind])) if rule.bind in choices else rule
+                   for rule in self.require]
+        return replace(self, require=require)
+
+    def split(self, before: Snapshot, after: Snapshot,
+              bindings: Optional[Mapping[str, str]] = None) -> Tuple[Delta, Delta]:
         """``(watched, foreign)`` changes between two snapshots."""
 
         full = diff(before, after, self.ignore)
         if not self.scope:
             return full, Delta()
-        bound = self.bindings(before)
+        bound = self.bindings(before) if bindings is None else bindings
         rules = [(s.collection, _bind(s.where, bound)) for s in self.scope]
         watched, foreign = Delta(), Delta()
 
@@ -175,26 +248,33 @@ class Contract:
 
     def check_preconditions(self, before: Snapshot) -> List[Violation]:
         violations = []
+        bound = self.bindings(before)
         for rule in self.require:
-            found = select(before, rule.collection, _bind(rule.where, self.bindings(before)))
+            where = _bind(rule.where, bound)
+            found = select(before, rule.collection, where, rule.pk)
             if len(found) != rule.count:
+                hint = _near_miss(before.get(rule.collection, {}), where) if not found else ""
                 violations.append(
                     Violation("precondition", rule.collection, ",".join(found),
-                              f"expected {rule.count} match(es), found {len(found)}")
+                              f"expected {rule.count} match(es), found {len(found)}{hint}")
                 )
         return violations
 
     def bindings(self, before: Snapshot) -> Dict[str, str]:
         bound: Dict[str, str] = {}
         for rule in self.require:
-            found = select(before, rule.collection, _bind(rule.where, bound))
+            found = select(before, rule.collection, _bind(rule.where, bound), rule.pk)
             if rule.bind and len(found) == 1:
                 bound[rule.bind] = found[0]
         return bound
 
-    def verify(self, before: Snapshot, after: Snapshot) -> Verdict:
-        delta, foreign = self.split(before, after)
-        bound = self.bindings(before)
+    def verify(self, before: Snapshot, after: Snapshot,
+               bindings: Optional[Mapping[str, str]] = None) -> Verdict:
+        """``bindings`` default to resolving the preconditions on ``before``; pass
+        the ones the transaction resolved when ``before`` is a scoped read."""
+
+        bound = self.bindings(before) if bindings is None else dict(bindings)
+        delta, foreign = self.split(before, after, bound)
         satisfied: List[str] = []
         violations: List[Violation] = []
         explained_fields: Set[Tuple[str, str, str]] = set()
@@ -210,8 +290,9 @@ class Contract:
                 for pk in hits[: effect.count]:
                     explained_rows.add(("created", effect.collection, pk))
                 if len(hits) < effect.count:
+                    hint = _near_miss(new_rows, where) if new_rows else ""
                     violations.append(Violation("missing", effect.collection, "",
-                                                f"{label}: created {len(hits)} of {effect.count}"))
+                                                f"{label}: created {len(hits)} of {effect.count}{hint}"))
                     continue
                 if len(hits) > effect.count and self.strict_frame:
                     for pk in hits[effect.count:]:
@@ -241,16 +322,19 @@ class Contract:
                 continue
 
             wrong = []
+            want = _bind(effect.set, bound)
             for pk in targets:
                 for name in effect.set:
                     explained_fields.add((effect.collection, pk, name))
                 record = after_rows.get(pk)
-                if record is None or any(record.get(k) != v for k, v in effect.set.items()):
+                if record is None or not matches(record, want):
                     wrong.append(pk)
             if wrong:
                 actual = {pk: {k: (after_rows.get(pk) or {}).get(k) for k in effect.set} for pk in wrong}
+                hints = [r for pk in wrong if pk in after_rows for r in mismatches(after_rows[pk], want)
+                         if "different type" in r]
                 violations.append(Violation("missing", effect.collection, ",".join(wrong),
-                                            f"{label}: actual {actual}"))
+                                            f"{label}: actual {actual}" + (f"; {hints[0]}" if hints else "")))
             else:
                 satisfied.append(label)
 

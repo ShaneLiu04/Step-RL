@@ -306,6 +306,10 @@ class _Handler(BaseHTTPRequestHandler):
         store = self.server.store
         if url.path == "/api/snapshot":
             state = store.state()
+            wanted = set(filter(None, parse_qs(url.query).get("ticket", [""])[0].split(",")))
+            if wanted:  # scoped read: these tickets and their comments only
+                state = {"tickets": {k: v for k, v in state["tickets"].items() if k in wanted},
+                         "comments": {k: v for k, v in state["comments"].items() if v["ticket_id"] in wanted}}
             payload = {name: sorted(rows.values(), key=lambda r: r["id"]) for name, rows in state.items()}
             self._send(200, json.dumps(payload, ensure_ascii=False).encode("utf-8"), "application/json")
         elif url.path == "/":

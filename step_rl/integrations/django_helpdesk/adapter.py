@@ -24,7 +24,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Sequence
 
-from ...txn import Contract, Created, Delta, Exists, Ref, Scope, Snapshot, Updated, Write, normalize
+from ...txn import Contract, Created, Delta, Exists, ReadPlan, Ref, Scope, Snapshot, Updated, Write, normalize
 
 RESOLVED = 3
 TICKET_FIELDS = ("title", "queue", "status", "priority", "assigned_to", "on_hold", "due_date",
@@ -52,6 +52,7 @@ class ApiSession:
         self.opener = urllib.request.build_opener(urllib.request.ProxyHandler({}),
                                                   urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
         self.logged_in = False
+        self.requests = 0
 
     def login(self) -> None:
         url = f"{self.base_url}/login/"
@@ -68,44 +69,84 @@ class ApiSession:
         rows: List[Dict[str, Any]] = []
         url = f"{self.base_url}{path}"
         while url:
-            request = urllib.request.Request(url, headers={"Accept": "application/json"})
-            try:
-                with self.opener.open(request, timeout=10) as response:
-                    page = json.loads(response.read())
-            except urllib.error.HTTPError as exc:
-                if exc.code in (401, 403) and rows == [] and url.endswith(path):
-                    self.login()  # the session went away (database reset)
-                    with self.opener.open(request, timeout=10) as response:
-                        page = json.loads(response.read())
-                else:
-                    raise
+            page = self.get_json(url, retry_login=not rows and url.endswith(path))
             rows += page["results"]
             url = page.get("next") or ""
         return rows
 
-    def snapshot(self) -> Snapshot:
-        """Business state as django-helpdesk's own REST API reports it."""
+    def get_json(self, url: str, retry_login: bool = True) -> Any:
+        if not self.logged_in:
+            self.login()
+        request = urllib.request.Request(url, headers={"Accept": "application/json"})
+        self.requests += 1
+        try:
+            with self.opener.open(request, timeout=10) as response:
+                return json.loads(response.read())
+        except urllib.error.HTTPError as exc:
+            if exc.code in (401, 403) and retry_login:
+                self.login()  # the session went away (database reset)
+                self.requests += 1
+                with self.opener.open(request, timeout=10) as response:
+                    return json.loads(response.read())
+            raise
 
-        tickets = [{"id": str(t["id"]), **{k: t.get(k) for k in TICKET_FIELDS}}
-                   for t in self.get_all("/api/tickets/")]
-        followups = [{"id": str(f["id"]), **{k: f.get(k) for k in FOLLOWUP_FIELDS}}
-                     for f in self.get_all("/api/followups/")]
-        for row in followups:
-            row["ticket"] = str(row["ticket"])
-        return normalize({"tickets": tickets, "followups": followups})
+    def snapshot(self, plan: Optional[ReadPlan] = None) -> Snapshot:
+        """Business state as django-helpdesk's own REST API reports it.  With a
+        scoped plan, one ``GET /api/tickets/<id>/`` per bound ticket: the ticket
+        serializer embeds its follow-ups, so nothing else needs paging."""
+
+        ids = scoped_tickets(plan)
+        if ids is not None:
+            tickets, followups = [], []
+            for pk in ids:
+                try:
+                    ticket = self.get_json(f"{self.base_url}/api/tickets/{pk}/")
+                except urllib.error.HTTPError as exc:
+                    if exc.code == 404:
+                        continue  # deleted: absent from the snapshot, as in a full read
+                    raise
+                tickets.append(ticket)
+                followups += ticket.get("followup_set") or []
+        else:
+            tickets, followups = self.get_all("/api/tickets/"), self.get_all("/api/followups/")
+        return normalize({
+            "tickets": [{"id": str(t["id"]), **{k: t.get(k) for k in TICKET_FIELDS}} for t in tickets],
+            "followups": [{"id": str(f["id"]), **{k: f.get(k) for k in FOLLOWUP_FIELDS}, "ticket": str(f["ticket"])}
+                          for f in followups],
+        })
+
+
+def scoped_tickets(plan: Optional[ReadPlan]) -> Optional[List[str]]:
+    """Ticket ids a scoped read can be limited to, or ``None`` for a full read."""
+
+    if plan is None or not plan.scoped or not plan.collections() <= {"tickets", "followups"}:
+        return None
+    ids, parents = plan.pinned("tickets", "id"), plan.pinned("followups", "ticket")
+    if ids is None or parents is None or not ids | parents:
+        return None
+    return sorted(ids | parents, key=lambda pk: int(pk) if pk.isdigit() else pk)
 
 
 def api_snapshot(base_url: str, user: str, password: str) -> Snapshot:
     return ApiSession(base_url, user, password).snapshot()
 
 
-def snapshot_reader(base_url: str, user: str = "reader", password: str = "local-eval-only"):
+def snapshot_reader(base_url: str, user: str = "reader", password: str = "local-eval-only",
+                    pushdown: bool = False):
+    """``pushdown``: honour read plans (AR038) - watching and verification then
+    read only the bound ticket instead of paging through the whole desk."""
+
     session = ApiSession(base_url, user, password)
 
     async def read() -> Snapshot:
         return await asyncio.to_thread(session.snapshot)
 
-    return read
+    async def read_planned(plan: Optional[ReadPlan] = None) -> Snapshot:
+        return await asyncio.to_thread(session.snapshot, plan)
+
+    reader = read_planned if pushdown else read
+    reader.session = session  # type: ignore[attr-defined]
+    return reader
 
 
 def api_patch(base_url: str, ticket: int, changes: Dict[str, Any], user: str,

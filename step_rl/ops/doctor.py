@@ -1,8 +1,8 @@
 """``step-rl doctor``: deployment readiness checks for a target machine.
 
 Each check returns ``ok`` / ``warn`` / ``fail``.  ``fail`` means the
-deterministic runtime or Studio cannot run; ``warn`` marks optional
-capabilities (training stack, GPU) or security posture to review.
+transaction core cannot run; ``warn`` marks a missing optional extra
+(``[browser]``, ``[studio]``, ``[train]``) or security posture to review.
 """
 
 from __future__ import annotations
@@ -20,7 +20,12 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Callable, List, Optional
 
-ROOT = Path(__file__).resolve().parent.parent.parent
+from ..paths import PACKAGE, data_dir, is_repository, source_root
+
+EXTRAS = {
+    "browser": ("playwright",),
+    "studio": ("fastapi", "uvicorn", "pydantic", "yaml"),
+}
 
 _BROWSER_PATHS = {
     "msedge": [
@@ -61,17 +66,31 @@ def check_python() -> Check:
     return Check("python", "ok" if ok else "fail", platform.python_version(), "" if ok else "Python 3.10+ required")
 
 
+def install_hint(extra: str) -> str:
+    target = f'-e ".[{extra}]"' if source_root() else f'"step-rl[{extra}]"'
+    return f"pip install {target}"
+
+
 def check_core() -> Check:
-    missing = [n for n in ("fastapi", "uvicorn", "pydantic", "yaml") if not _module(n)[0]]
+    ok, detail = _module("step_rl.txn")
+    if not ok:
+        return Check("txn core", "fail", detail, "reinstall step-rl")
+    return Check("txn core", "ok", "contracts · fence · audit (standard library only)")
+
+
+def check_studio() -> Check:
+    missing = [n for n in EXTRAS["studio"] if not _module(n)[0]]
     if missing:
-        return Check("core deps", "fail", "missing: " + ", ".join(missing), 'pip install -e ".[studio]"')
-    return Check("core deps", "ok", "fastapi · uvicorn · pydantic · pyyaml")
+        return Check("studio deps", "warn", "missing: " + ", ".join(missing),
+                     f"optional, for `step-rl studio`: {install_hint('studio')}")
+    return Check("studio deps", "ok", "fastapi · uvicorn · pydantic · pyyaml")
 
 
 def check_playwright() -> Check:
     ok, detail = _module("playwright")
     if not ok:
-        return Check("playwright", "fail", detail, 'pip install -e ".[studio]"')
+        return Check("playwright", "warn", detail,
+                     f"needed to drive a browser (fence, record, eval): {install_hint('browser')}")
     return Check("playwright", "ok", "python bindings installed")
 
 
@@ -97,7 +116,8 @@ def check_browser() -> Check:
     if any(bundled.glob("chromium-*")):
         return Check("browser", "warn", "system channel missing; bundled Chromium present",
                      "set STEP_RL_BROWSER_CHANNEL=chromium")
-    return Check("browser", "fail", f"no executable for channel '{source}'",
+    status = "fail" if _module("playwright")[0] else "warn"
+    return Check("browser", status, f"no executable for channel '{source}'",
                  "install Edge/Chrome, or `playwright install chromium`, or set STEP_RL_BROWSER_PATH")
 
 
@@ -160,7 +180,7 @@ def check_training() -> Check:
     if not tf_ok:
         broken.append(f"transformers ({short(tf_detail)})")
     return Check("training stack", "warn", "; ".join(broken),
-                 'optional: pip install -e ".[train]" (runtime needs none of it)')
+                 f"optional: {install_hint('train')} (runtime needs none of it)")
 
 
 def check_gpu() -> Check:
@@ -175,18 +195,18 @@ def check_gpu() -> Check:
 
 
 def check_outputs() -> Check:
-    target = ROOT / "outputs"
+    target = data_dir()
     try:
         target.mkdir(parents=True, exist_ok=True)
         with tempfile.NamedTemporaryFile(dir=target, delete=True):
             pass
-        return Check("outputs dir", "ok", "writable")
+        return Check("data dir", "ok", f"writable: {target}")
     except OSError as exc:
-        return Check("outputs dir", "fail", str(exc), "set a writable working directory")
+        return Check("data dir", "fail", str(exc), "set STEP_RL_HOME to a writable directory")
 
 
 def check_skills() -> Check:
-    path = ROOT / "step_rl" / "edge" / "skill_memory.json"
+    path = PACKAGE / "edge" / "skill_memory.json"
     try:
         records = json.loads(path.read_text(encoding="utf-8"))
         return Check("skill memory", "ok", f"{len(records)} records")
@@ -204,7 +224,10 @@ def check_security() -> Check:
 def check_privacy() -> Check:
     from .privacy import scan
 
-    findings = scan(ROOT)
+    root = source_root()
+    if not is_repository(root):
+        return Check("privacy gate", "ok", "skipped: installed package, no repository to scan")
+    findings = scan(root)
     if findings:
         first = findings[0]
         return Check("privacy gate", "fail", f"{len(findings)} findings, e.g. {first.path}:{first.line} ({first.kind})",
@@ -212,11 +235,13 @@ def check_privacy() -> Check:
     return Check("privacy gate", "ok", "0 findings")
 
 
-def run_checks(live: bool = False, privacy: bool = True) -> List[Check]:
+def run_checks(live: bool = False, privacy: bool = True, train: bool = False) -> List[Check]:
     checks: List[Callable[[], Check]] = [
-        check_python, check_core, check_playwright, check_browser, check_shop,
-        check_outputs, check_skills, check_security, check_training, check_gpu,
+        check_python, check_core, check_studio, check_playwright, check_browser, check_shop,
+        check_outputs, check_skills, check_security,
     ]
+    if train:
+        checks += [check_training, check_gpu]
     if privacy:
         checks.append(check_privacy)
     if live:

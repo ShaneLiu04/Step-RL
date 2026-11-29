@@ -31,7 +31,8 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence
 
-from ...txn import AuditLog, Outcome, Settle, WriteFence, run_transaction
+from ...ops.txn_tools import playwright_capture
+from ...txn import AuditLog, Handoff, Outcome, Settle, WriteFence, run_transaction
 from ...txn.stats import fmt_rate, wilson
 from .adapter import (
     USERS,
@@ -54,8 +55,11 @@ CONDITIONS = {
     "S": "AR036 shell: scoped frame + full compensation",
     "C": "AR037 shell: write fence + watch + collateral repair",
     "D": "AR037 shell + one retry",
+    "F": "AR038 level 1: contract + write fence, no compensator (scoped reads, hand-off bundle)",
 }
-RUNS = {"raw": "AB", "S": "S", "C": "C", "D": "D"}
+STATUS_LABEL = {1: "Open", 2: "Reopened", 3: "Resolved", 4: "Closed", 5: "Duplicate"}
+RUNS = {"raw": "AB", "S": "S", "C": "C", "D": "D", "F": "F"}
+FENCED = ("C", "D", "F")
 SCENARIOS = ("clean", "twin_title", "sla_escalation", "colleague_takes", "double_submit", "gateway_timeout")
 LLM_SCENARIOS = ("clean", "twin_title", "sla_escalation", "colleague_takes", "gateway_timeout")
 LABEL = {
@@ -132,6 +136,9 @@ class Row:
     concurrent_seen: bool = False
     llm_steps: int = 0
     error: str = ""
+    api_reads: int = 0  # REST requests the shell's reader made
+    handoff: str = ""  # hand-off headline, when the run stopped for a human
+    handoff_evidence: bool = False  # screenshot + browser session were captured
 
 
 class Environment:
@@ -183,9 +190,9 @@ class Environment:
 
 
 async def _executor_for(kind: str, page: Any, host: HelpdeskHost, plan: Plan,
-                        llm: Optional[LLMConfig]):
+                        llm: Optional[LLMConfig], fence: Optional[WriteFence] = None):
     if kind == "llm":
-        return LLMExecutor(page, host.base_url, plan.task, seed=plan.seed, config=llm)
+        return LLMExecutor(page, host.base_url, plan.task, seed=plan.seed, config=llm, fence=fence)
     return ScriptedExecutor(page, host.base_url, plan.task, double_submit=plan.scenario == "double_submit")
 
 
@@ -223,10 +230,10 @@ async def _trial(host: HelpdeskHost, browser: Any, plan: Plan, run: str, kind: s
         environment = Environment(host, plan)
         await environment.install(context, page)
         fence = None
-        if run in ("C", "D"):
+        if run in FENCED:
             fence = WriteFence(host.base_url)
             await fence.attach(context)  # after the gateway route, so it sees requests first
-        executor = await _executor_for(kind, page, host, plan, llm)
+        executor = await _executor_for(kind, page, host, plan, llm, fence)
         if run == "raw":
             claim = await executor({})
             await environment.drain()
@@ -234,14 +241,24 @@ async def _trial(host: HelpdeskHost, browser: Any, plan: Plan, run: str, kind: s
             snapshot = await asyncio.to_thread(api_snapshot, host.base_url, "reader", "local-eval-only")
             verdicts = {"A": claim.success, "B": plan.task.postcondition(snapshot)}
             outcome, escalated, blocked, concurrent = "", False, 0, False
+            reads, headline, evidence = 0, "", False
         else:
-            helper = await support.new_page()
-            await login(helper, host.base_url, "admin")
+            compensator, handoff = None, None
+            if run != "F":
+                helper = await support.new_page()
+                await login(helper, host.base_url, "admin")
+                compensator = UICompensator(helper, host.base_url)
+            else:
+                scene = host.workdir / "handoff" / f"{plan.scenario}-{plan.index:02d}"
+                handoff = Handoff(capture=playwright_capture(page, scene),
+                                  link=lambda c, pk: f"{host.base_url}/tickets/{pk}/" if c == "tickets" else "",
+                                  labels={"tickets.status": STATUS_LABEL})
+            reader = snapshot_reader(host.base_url, pushdown=run == "F")
             result = await run_transaction(
-                plan.task.contract(), executor, snapshot_reader(host.base_url),
-                compensator=UICompensator(helper, host.base_url), settle=Settle(timeout=2.0, interval=0.2),
+                plan.task.contract(), executor, reader,
+                compensator=compensator, settle=Settle(timeout=2.0, interval=0.2),
                 max_attempts=2 if run == "D" else 1, audit=audit, fence=fence,
-                watch=0.25 if fence else None, repair=fence is not None,
+                watch=0.25 if fence else None, repair=fence is not None, handoff=handoff,
             )
             await environment.drain()
             claim = result.attempts[-1].claim if result.attempts else None
@@ -249,6 +266,9 @@ async def _trial(host: HelpdeskHost, browser: Any, plan: Plan, run: str, kind: s
             outcome, escalated = result.outcome.value, result.outcome is Outcome.ESCALATED
             blocked = sum(1 for a in result.attempts for e in a.fence if not e["allowed"])
             concurrent = any(a.concurrent for a in result.attempts)
+            reads = reader.session.requests
+            headline = result.handoff.headline if result.handoff else ""
+            evidence = bool(result.handoff and result.handoff.evidence.get("screenshot"))
         final = await asyncio.to_thread(lambda: oracle_state(host.db, host.mails()))
         verdict = judge(initial, final, plan.task, environment.applied)
         for condition, reported in verdicts.items():
@@ -260,6 +280,7 @@ async def _trial(host: HelpdeskHost, browser: Any, plan: Plan, run: str, kind: s
                 irreversible=verdict.irreversible, foreign_applied=bool(environment.applied),
                 seconds=round(time.perf_counter() - started, 2), fence_blocked=blocked,
                 concurrent_seen=concurrent, llm_steps=len(getattr(executor, "steps", [])),
+                api_reads=reads, handoff=headline, handoff_evidence=evidence,
             ))
         if kind == "llm":
             _keep_transcript(host.workdir, plan, run, executor)

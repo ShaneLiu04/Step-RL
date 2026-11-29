@@ -62,7 +62,7 @@ class TestDoctor:
     def test_offline_checks_report_every_area(self):
         results = doctor.run_checks(live=False, privacy=False)
         names = {c.name for c in results}
-        assert {"python", "core deps", "local shop", "outputs dir", "studio auth"} <= names
+        assert {"python", "txn core", "studio deps", "local shop", "data dir", "studio auth"} <= names
         shop = next(c for c in results if c.name == "local shop")
         assert shop.status == "ok", shop.detail
         assert all(c.status in {"ok", "warn", "fail"} for c in results)

@@ -5,7 +5,10 @@
     step-rl run "<instruction>"           run one task on the real local shop
     step-rl eval [--suite smoke|unified]  regression suite with verifier verdicts
     step-rl txn-eval [--trials N]         verified-transaction experiment (ServiceDesk)
-    step-rl helpdesk-eval [--executor E]  the same layer on unmodified django-helpdesk (AR037)
+    step-rl helpdesk-eval [--runs F]      the same layer on unmodified django-helpdesk (AR037/AR038)
+    step-rl txn record --url U --read M:F record one run, draft its contract (AR038)
+    step-rl txn takeover handoff.json     take over a stopped transaction in a browser
+    step-rl txn audit FILE                verify and list a transaction audit log
     step-rl scenarios                     list curated Studio scenarios
     step-rl privacy-scan                  repository privacy gate
 """
@@ -24,6 +27,14 @@ from typing import List, Optional
 from . import __version__
 
 LOOPBACK = {"127.0.0.1", "localhost", "::1"}
+EXTRA_OF = {"playwright": "browser", "fastapi": "studio", "uvicorn": "studio", "pydantic": "studio",
+            "starlette": "studio", "torch": "train", "transformers": "train", "yaml": "train"}
+
+
+def missing_extra(exc: ModuleNotFoundError) -> str:
+    """The pip extra that provides the missing module, or ``""``."""
+
+    return EXTRA_OF.get((exc.name or "").split(".")[0], "")
 
 
 def _utf8_stdout() -> None:
@@ -37,7 +48,7 @@ def _utf8_stdout() -> None:
 def cmd_doctor(args: argparse.Namespace) -> int:
     from .ops.doctor import exit_code, render, run_checks
 
-    results = run_checks(live=args.live, privacy=not args.no_privacy)
+    results = run_checks(live=args.live, privacy=not args.no_privacy, train=args.train)
     print(render(results, as_json=args.json))
     return exit_code(results, strict=args.strict)
 
@@ -207,6 +218,60 @@ def cmd_txn_eval(args: argparse.Namespace) -> int:
     return 0 if ok else 1
 
 
+def cmd_txn_record(args: argparse.Namespace) -> int:
+    from urllib.parse import urlsplit
+
+    from .ops.txn_tools import load_callable, record, save_recording, url_reader
+
+    if bool(args.read) == bool(args.snapshot_url):
+        print("give exactly one read channel: --read module:factory or --snapshot-url URL", file=sys.stderr)
+        return 2
+    parts = urlsplit(args.url)
+    origin = args.origin or f"{parts.scheme}://{parts.netloc}"
+    reader = url_reader(args.snapshot_url) if args.snapshot_url else load_callable(args.read)(origin)
+    drive = load_callable(args.drive) if args.drive else None
+    result = asyncio.run(record(args.url, reader, origin=origin, drive=drive, intent=args.intent,
+                                storage_state=args.storage_state or None,
+                                headless=True if args.headless else None))
+    paths = save_recording(result, Path(args.out))
+    draft = result["draft"]
+    print(f"recorded {len(result['requests'])} write request(s)")
+    for name, ok in draft.checks.items():
+        print(f"  {'✓' if ok else '✗'} {name}")
+    if draft.notes:
+        print("review:")
+        for note in draft.notes:
+            print(f"  - {note}")
+    print(f"\ncontract draft → {paths['contract']}\nrecording      → {paths['recording']}")
+    return 0 if draft.ok else 1
+
+
+def cmd_txn_takeover(args: argparse.Namespace) -> int:
+    from .ops.txn_tools import takeover
+
+    bundle = json.loads(Path(args.bundle).read_text(encoding="utf-8"))
+    bundle = bundle.get("handoff", bundle)
+    print(f"{bundle.get('headline', '')}\nopening the scene in a visible browser; close it when you are done")
+    target = asyncio.run(takeover(bundle, url=args.url))
+    print(f"handed over at {target}")
+    return 0
+
+
+def cmd_txn_audit(args: argparse.Namespace) -> int:
+    from .txn import AuditLog
+
+    log = AuditLog(Path(args.file))
+    entries = log.entries()
+    ok, broken = log.verify_chain()
+    for entry in entries[-args.last:] if args.last else entries:
+        body = entry["body"]
+        handoff = (body.get("handoff") or {}).get("headline", "")
+        print(f"{entry['hash']}  {body.get('outcome', '?'):<11} {body.get('intent', '')[:60]}"
+              + (f"\n{'':18}↳ {handoff}" if handoff else ""))
+    print(f"\n{len(entries)} entries · chain {'intact' if ok else f'BROKEN at entry {broken}'}")
+    return 0 if ok else 1
+
+
 def cmd_scenarios(args: argparse.Namespace) -> int:
     from .console.scenarios import list_scenarios
 
@@ -217,8 +282,10 @@ def cmd_scenarios(args: argparse.Namespace) -> int:
 
 def cmd_privacy(args: argparse.Namespace) -> int:
     from .ops.privacy import load_terms, scan
+    from .paths import is_repository, source_root
 
-    root = Path(args.root).resolve()
+    checkout = source_root()
+    root = Path(args.root or (checkout if is_repository(checkout) else Path.cwd())).resolve()
     findings = scan(root)
     if args.json:
         print(json.dumps([f.to_dict() for f in findings], ensure_ascii=False, indent=2))
@@ -241,6 +308,7 @@ def build_parser() -> argparse.ArgumentParser:
     d.add_argument("--json", action="store_true")
     d.add_argument("--strict", action="store_true", help="exit 2 on warnings")
     d.add_argument("--no-privacy", action="store_true", help="skip the repository privacy gate")
+    d.add_argument("--train", action="store_true", help="also check the optional training stack and GPU")
     d.set_defaults(fn=cmd_doctor)
 
     s = sub.add_parser("studio", help="launch Step-RL Studio")
@@ -282,10 +350,32 @@ def build_parser() -> argparse.ArgumentParser:
     h = sub.add_parser("helpdesk-eval", help="transaction layer vs unmodified django-helpdesk (AR037)")
     build_parser(h).set_defaults(fn=run_helpdesk_eval)
 
+    x = sub.add_parser("txn", help="transaction tools: record a contract, take over a hand-off, read an audit log")
+    xs = x.add_subparsers(dest="txn_cmd", required=True)
+    rec = xs.add_parser("record", help="record one correct run and draft its contract")
+    rec.add_argument("--url", required=True, help="page to start on")
+    rec.add_argument("--read", default="", help="module:factory; factory(origin) returns the read channel")
+    rec.add_argument("--snapshot-url", default="", help="JSON endpoint returning {collection: [records]}")
+    rec.add_argument("--origin", default="", help="origin whose writes are recorded (default: from --url)")
+    rec.add_argument("--drive", default="", help="module:coroutine(page, origin) that performs the task")
+    rec.add_argument("--intent", default="", help="one sentence describing the task")
+    rec.add_argument("--storage-state", default="", help="Playwright session file (log in once, reuse)")
+    rec.add_argument("--headless", action="store_true")
+    rec.add_argument("--out", default="contract_draft.py")
+    rec.set_defaults(fn=cmd_txn_record)
+    tk = xs.add_parser("takeover", help="open a hand-off bundle's scene in a visible browser")
+    tk.add_argument("bundle", help="handoff-*.json (or an audit body containing one)")
+    tk.add_argument("--url", default="", help="open this page instead of the bundle's first link")
+    tk.set_defaults(fn=cmd_txn_takeover)
+    au = xs.add_parser("audit", help="verify an audit log's hash chain and list its transactions")
+    au.add_argument("file")
+    au.add_argument("--last", type=int, default=20, help="show the last N entries (0 = all)")
+    au.set_defaults(fn=cmd_txn_audit)
+
     sub.add_parser("scenarios", help="list curated Studio scenarios").set_defaults(fn=cmd_scenarios)
 
     pv = sub.add_parser("privacy-scan", help="scan the repository for private data")
-    pv.add_argument("--root", default=str(Path(__file__).resolve().parent.parent))
+    pv.add_argument("--root", default="", help="directory to scan (default: this checkout, else the current directory)")
     pv.add_argument("--json", action="store_true")
     pv.set_defaults(fn=cmd_privacy)
     return p
@@ -297,7 +387,17 @@ def main(argv: Optional[List[str]] = None) -> int:
     if args.cmd == "run" and not (args.instruction or args.scenario):
         print("give an instruction or --scenario", file=sys.stderr)
         return 2
-    return int(args.fn(args) or 0)
+    try:
+        return int(args.fn(args) or 0)
+    except ModuleNotFoundError as exc:
+        extra = missing_extra(exc)
+        if not extra:
+            raise
+        from .ops.doctor import install_hint
+
+        print(f"`step-rl {args.cmd}` needs the optional [{extra}] extra ({exc.name} is not installed).\n"
+              f"  {install_hint(extra)}", file=sys.stderr)
+        return 3
 
 
 if __name__ == "__main__":

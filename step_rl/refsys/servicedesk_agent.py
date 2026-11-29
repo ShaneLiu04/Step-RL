@@ -16,7 +16,20 @@ from collections import deque
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from step_rl.txn import Claim, Contract, Created, Delta, Exists, Ref, Scope, Snapshot, Updated, normalize
+from step_rl.txn import (
+    Claim,
+    Contract,
+    Created,
+    Delta,
+    Exists,
+    ReadPlan,
+    Ref,
+    Scope,
+    Snapshot,
+    Updated,
+    Write,
+    normalize,
+)
 from step_rl.txn.guard import click_unique, locate_unique
 
 from .servicedesk import PEOPLE, PRIORITIES, STATUS_ACTIONS, DeskStore
@@ -58,9 +71,14 @@ class DeskTask:
             return {"status": "resolved"}
         return {}
 
-    def contract(self, scoped: bool = True) -> Contract:
+    def writes(self) -> List[Write]:
+        action = {"resolve": "status", "comment": "comment"}.get(self.kind, "update")
+        return [Write(f"/ticket/{{ticket}}/{action}")]
+
+    def contract(self, scoped: bool = True, fenced: bool = False) -> Contract:
         """Full contract: backend-unique target, declared effect, nothing else changes
-        on the target ticket and its comments (``scoped``) or anywhere (global frame)."""
+        on the target ticket and its comments (``scoped``) or anywhere (global frame).
+        ``fenced`` declares the one form post a write fence may let through."""
 
         if self.kind == "comment":
             effect = Created("comments", {"ticket_id": Ref("ticket"), "text": self.text})
@@ -73,6 +91,7 @@ class DeskTask:
             effects=[effect],
             ignore=IGNORE,
             scope=scope if scoped else (),
+            writes=self.writes() if fenced else (),
         )
 
     def postcondition(self, state: Snapshot) -> bool:
@@ -108,16 +127,34 @@ def make_task(store: DeskStore, rng: random.Random, kinds=KINDS) -> DeskTask:
 
 # -- reading the system of record ------------------------------------------------
 
-def fetch_snapshot(base_url: str) -> Snapshot:
-    with urllib.request.urlopen(f"{base_url}/api/snapshot", timeout=10) as response:
+def fetch_snapshot(base_url: str, tickets: Optional[Sequence[str]] = None) -> Snapshot:
+    query = "?ticket=" + ",".join(sorted(tickets)) if tickets else ""
+    with urllib.request.urlopen(f"{base_url}/api/snapshot{query}", timeout=10) as response:
         return normalize(json.loads(response.read().decode("utf-8")))
 
 
-def snapshot_reader(base_url: str):
+def scoped_tickets(plan: Optional[ReadPlan]) -> Optional[List[str]]:
+    """Ticket ids a scoped read can be limited to, or ``None`` for a full read."""
+
+    if plan is None or not plan.scoped or not plan.collections() <= {"tickets", "comments"}:
+        return None
+    ids, parents = plan.pinned("tickets", "id"), plan.pinned("comments", "ticket_id")
+    if ids is None or parents is None or not ids | parents:
+        return None
+    return sorted(ids | parents)
+
+
+def snapshot_reader(base_url: str, pushdown: bool = False):
+    """``pushdown``: honour read plans, so watching and verification read only
+    the bound ticket and its comments."""
+
     async def read() -> Snapshot:
         return await asyncio.to_thread(fetch_snapshot, base_url)
 
-    return read
+    async def read_planned(plan: Optional[ReadPlan] = None) -> Snapshot:
+        return await asyncio.to_thread(fetch_snapshot, base_url, scoped_tickets(plan))
+
+    return read_planned if pushdown else read
 
 
 # -- the naive executor ------------------------------------------------------------
@@ -131,12 +168,18 @@ class DeskExecutor:
         self.task = task
 
     async def __call__(self, bindings: Dict[str, str]) -> Claim:
+        return await self.edit(await self.open(bindings))
+
+    async def open(self, bindings: Dict[str, str]) -> int:
+        """Reach the ticket page; returns the number of actions taken."""
+
+        await self.page.goto(f"{self.base_url}/")
+        await self.page.locator("tbody a", has_text=self.task.title).first.click()
+        await self.page.wait_for_load_state()
+        return 1
+
+    async def edit(self, actions: int) -> Claim:
         page, task = self.page, self.task
-        actions = 0
-        await page.goto(f"{self.base_url}/")
-        await page.locator("tbody a", has_text=task.title).first.click()
-        await page.wait_for_load_state()
-        actions += 1
         if task.kind in FORM_KINDS:
             if task.assignee:
                 await page.locator("select[name=assignee]").select_option(task.assignee)

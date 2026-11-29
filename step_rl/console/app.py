@@ -17,6 +17,7 @@ import os
 import re
 import time
 import uuid
+from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -32,14 +33,16 @@ from ..edge.runtime import run_task
 from ..edge.site import PRODUCTS, PROMOS, LocalShopServer
 from ..edge.tasks import TaskSpec
 from ..logging_utils import get_logger
+from ..paths import data_dir
 from .evidence import build_evidence
 from .scenarios import get_scenario, list_scenarios
 from .skills import build_skills
+from .txn_inspector import audit_index, inspector
+from .txn_inspector import scenarios as txn_scenarios
 
 VERSION = __version__
-ROOT = Path(__file__).resolve().parent.parent.parent
 STATIC = Path(__file__).resolve().parent / "static"
-AUDIT_ROOT = ROOT / "outputs" / "studio" / "sessions"
+AUDIT_ROOT = data_dir() / "studio" / "sessions"
 MAX_ACTIVE = 2
 MAX_SESSIONS = 50
 MAX_INSTRUCTION = 200
@@ -61,6 +64,17 @@ class RunRequest(BaseModel):
     site: str = "local"
     scenario: Optional[str] = None
     require_approval: bool = False
+
+
+class TxnRequest(BaseModel):
+    scenario: str
+    level: int = 2
+    fence: bool = True
+    executor: str = ""
+
+
+class ChoiceRequest(BaseModel):
+    pins: Optional[Dict[str, str]] = None  # {bind: pk}; null refuses
 
 
 class StudioBusy(RuntimeError):
@@ -425,8 +439,14 @@ def _meta() -> Dict[str, Any]:
     }
 
 
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    yield
+    await inspector.shutdown()
+
+
 def create_app() -> FastAPI:
-    app = FastAPI(title="Step-RL Studio", version=VERSION)
+    app = FastAPI(title="Step-RL Studio", version=VERSION, lifespan=_lifespan)
     if STATIC.is_dir():
         app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
@@ -519,6 +539,74 @@ def create_app() -> FastAPI:
             session.status = "cancelled"
             session.event("cancel")
         return session.snapshot()
+
+    # ── transaction inspector (AR038) ──────────────────────────────────────
+    def _txn(session_id: str):
+        session = inspector.sessions.get(session_id)
+        if session is None:
+            raise HTTPException(status_code=404, detail="not found")
+        return session
+
+    @app.get("/api/txn/scenarios", dependencies=[Depends(require_token)])
+    async def txn_scenario_list() -> List[Dict[str, Any]]:
+        return txn_scenarios()
+
+    @app.post("/api/txn/sessions", dependencies=[Depends(require_token)])
+    async def txn_create(request: TxnRequest) -> Dict[str, Any]:
+        try:
+            session = inspector.create(request.scenario, request.level, request.fence, request.executor)
+        except RuntimeError as exc:
+            raise HTTPException(status_code=429, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return session.view()
+
+    @app.get("/api/txn/sessions", dependencies=[Depends(require_token)])
+    async def txn_list() -> List[Dict[str, Any]]:
+        return [{"id": s.id, "title": s.scenario.title, "status": s.status,
+                 "outcome": s.result.get("outcome", ""), "oracle": s.oracle, "level": s.level, "fence": s.fence_on}
+                for s in reversed(list(inspector.sessions.values()))]
+
+    @app.get("/api/txn/sessions/{session_id}", dependencies=[Depends(require_token)])
+    async def txn_get(session_id: str, since: int = 0) -> Dict[str, Any]:
+        return _txn(session_id).view(since)
+
+    @app.get("/api/txn/sessions/{session_id}/screen", dependencies=[Depends(require_token)])
+    async def txn_screen(session_id: str) -> Dict[str, Any]:
+        return {"png": await inspector.screenshot(_txn(session_id))}
+
+    @app.get("/api/txn/sessions/{session_id}/evidence", dependencies=[Depends(require_token)])
+    async def txn_evidence(session_id: str) -> Dict[str, Any]:
+        png = inspector.evidence(_txn(session_id))
+        if png is None:
+            raise HTTPException(status_code=404, detail="this session has no hand-off screenshot")
+        return {"png": png}
+
+    @app.post("/api/txn/sessions/{session_id}/choose", dependencies=[Depends(require_token)])
+    async def txn_choose(session_id: str, request: ChoiceRequest) -> Dict[str, Any]:
+        session = _txn(session_id)
+        try:
+            await session.choose(request.pins)
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return session.view()
+
+    @app.post("/api/txn/sessions/{session_id}/takeover", dependencies=[Depends(require_token)])
+    async def txn_takeover(session_id: str) -> Dict[str, Any]:
+        session = _txn(session_id)
+        if session.status != "finished" or session.page is None:
+            raise HTTPException(status_code=409, detail="the scene is no longer open")
+        return inspector.takeover(session)
+
+    @app.post("/api/txn/sessions/{session_id}/close", dependencies=[Depends(require_token)])
+    async def txn_close(session_id: str) -> Dict[str, Any]:
+        session = _txn(session_id)
+        inspector.close(session)
+        return session.view()
+
+    @app.get("/api/txn/audit", dependencies=[Depends(require_token)])
+    async def txn_audit() -> Dict[str, Any]:
+        return await asyncio.to_thread(audit_index)
 
     @app.websocket("/ws/{session_id}")
     async def websocket(websocket: WebSocket, session_id: str) -> None:

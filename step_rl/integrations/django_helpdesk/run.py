@@ -33,7 +33,7 @@ def build_parser(parser: Optional[argparse.ArgumentParser] = None) -> argparse.A
     parser.add_argument("--trials", type=int, default=30, help="trials per scenario")
     parser.add_argument("--workers", type=int, default=4, help="parallel helpdesk servers (scripted only)")
     parser.add_argument("--scenarios", nargs="*", default=None)
-    parser.add_argument("--runs", nargs="*", default=None, help="subset of: raw S C D")
+    parser.add_argument("--runs", nargs="*", default=None, help="subset of: raw S C D F")
     parser.add_argument("--workdir", default=str(REPO.parent / "helpdesk_data" / "ar037"))
     parser.add_argument("--out", default=str(REPO / "docs" / "results" / "AR037_helpdesk_eval.json"))
     parser.add_argument("--audit", default=str(REPO / "docs" / "results" / "AR037_audit.jsonl"))
@@ -76,8 +76,9 @@ def run(args: argparse.Namespace) -> int:
     ok, broken = audit.verify_chain()
     meta["audit"] = {"file": Path(args.audit).name, "entries": len(audit.entries()), "intact": ok}
     payload = ex.write_results(rows, Path(args.out), meta)
-    report = Path(args.out).with_name("AR037_report.md")
-    write_report(payload, report, transcripts=Path(args.workdir) / "llm" / "llm_transcripts")
+    report = Path(args.out).with_name(f"{Path(args.out).stem.split('_')[0]}_report.md")
+    write_report(payload, report, transcripts=Path(args.workdir) / "llm" / "llm_transcripts",
+                 source=Path(args.out).name)
     print(f"audit chain intact={ok} broken_at={broken}; report {report}")
     for scenario, conds in payload["summary"][args.executor].items():
         print(scenario, {c: f"goal {v['goal_met']['k']}/{v['goal_met']['n']} false {v['false_success']['k']} "

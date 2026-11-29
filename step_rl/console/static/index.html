@@ -44,7 +44,7 @@
       <img src="/static/logo.svg" alt="" class="brand-logo" />
       <div class="brand-text">
         <div class="brand-name">Step-RL <span>Studio</span></div>
-        <div class="brand-sub" id="brand-sub">Edge Agent · 端侧分层强化学习</div>
+        <div class="brand-sub" id="brand-sub">可验证的浏览器事务</div>
       </div>
       <button class="icon-btn" id="btn-theme" title="切换外观"><svg class="ic"><use href="#i-moon"/></svg></button>
     </div>
@@ -55,7 +55,8 @@
     </div>
 
     <nav class="nav">
-      <button class="nav-item active" data-tab="run"><svg class="ic"><use href="#i-run"/></svg>Agent 运行<span class="nav-badge hidden" id="nav-live">LIVE</span></button>
+      <button class="nav-item active" data-tab="txn"><svg class="ic"><use href="#i-shield"/></svg>事务观察台<span class="nav-badge hidden" id="nav-txn-live">LIVE</span></button>
+      <button class="nav-item" data-tab="run"><svg class="ic"><use href="#i-run"/></svg>Agent 运行<span class="nav-badge hidden" id="nav-live">LIVE</span></button>
       <button class="nav-item" data-tab="skills"><svg class="ic"><use href="#i-skills"/></svg>技能库</button>
       <button class="nav-item" data-tab="evidence"><svg class="ic"><use href="#i-chart"/></svg>证据实验室</button>
       <button class="nav-item" data-tab="audit"><svg class="ic"><use href="#i-clock"/></svg>审计回放</button>
@@ -71,8 +72,81 @@
   </aside>
 
   <main class="main">
+    <!-- ── Transaction inspector (AR038) ───────────────────── -->
+    <section class="view active" id="view-txn">
+      <header class="view-head">
+        <div>
+          <h1>事务观察台</h1>
+          <p class="subtitle">真实浏览器 · 真实系统状态 · 前置条件 → 写入围栏 → 执行期观察 → 验证 → 补偿 → 交接，每一步都看得见</p>
+        </div>
+        <div class="txn-options">
+          <div class="seg" id="txn-level">
+            <button class="seg-item" data-level="1" title="只配契约 + 写入围栏，不写补偿器：验证不过就交给人">一级 · 契约 + 围栏</button>
+            <button class="seg-item active" data-level="2" title="再配一个界面补偿器：能自动撤回的就撤回">二级 · + 补偿器</button>
+          </div>
+          <label class="switch-row" title="写入围栏：只放行契约声明的写入，每个最多 count 次">
+            <span>写入围栏</span>
+            <span class="switch"><input type="checkbox" id="txn-fence" checked /><span class="slider"></span></span>
+          </label>
+        </div>
+      </header>
+      <div class="scroll-body" id="txn-scroll">
+        <div id="txn-idle">
+          <div class="txn-intro card">
+            <div><b>这里跑的是真实事务，不是动画。</b>每个场景都会启动内置的 ServiceDesk 工单系统和一个无头 Edge，
+              执行器只会“点页面、看提示”；事务外壳从系统自己的读取接口判断到底发生了什么。右侧的独立裁判直接读服务器内部状态，和外壳互不共享盲区。</div>
+          </div>
+          <div class="txn-grid" id="txn-scenarios"></div>
+        </div>
+        <div id="txn-live" class="hidden">
+          <div class="live-grid">
+            <div class="live-left">
+              <div class="browser">
+                <div class="browser-bar">
+                  <span class="lights"><i></i><i></i><i></i></span>
+                  <div class="url-pill"><svg class="ic ic-xs"><use href="#i-lock"/></svg><span id="txn-url" class="mono">servicedesk.local/</span></div>
+                  <span class="live-badge" id="txn-badge"><span class="dot live"></span>LIVE</span>
+                </div>
+                <div class="browser-view"><img id="txn-screen" alt="执行器的真实浏览器画面" /><div class="screen-empty" id="txn-screen-empty"><span class="spinner"></span>正在启动 Edge 与工单系统…</div></div>
+              </div>
+              <div class="card">
+                <div class="card-head"><svg class="ic ic-sm"><use href="#i-receipt"/></svg>契约<span class="muted small">执行前声明，执行后逐字段核对</span></div>
+                <div id="txn-contract"></div>
+              </div>
+              <div class="card">
+                <div class="card-head"><svg class="ic ic-sm"><use href="#i-layers"/></svg>字段级差分<span class="muted small" id="txn-diff-note"></span></div>
+                <div id="txn-diff"><div class="muted">等待验证…</div></div>
+              </div>
+            </div>
+            <div class="live-right">
+              <div class="card run-card">
+                <div class="run-top">
+                  <span class="status-pill" id="txn-status">准备中</span>
+                  <span class="muted small" id="txn-mode"></span>
+                </div>
+                <div class="run-instruction" id="txn-task">—</div>
+                <div class="txn-story muted small" id="txn-story"></div>
+                <div class="txn-verdicts" id="txn-verdicts"></div>
+                <div class="controls">
+                  <button class="btn" id="txn-takeover" disabled><svg class="ic ic-sm"><use href="#i-globe"/></svg>在浏览器中接管</button>
+                  <button class="btn" id="txn-again"><svg class="ic ic-sm"><use href="#i-run"/></svg>再跑一次</button>
+                  <button class="btn btn-primary" id="txn-back"><svg class="ic ic-sm"><use href="#i-plus"/></svg>换场景</button>
+                </div>
+              </div>
+              <div class="card hidden" id="txn-choice"></div>
+              <div class="card hidden" id="txn-handoff"></div>
+              <div class="card timeline-card">
+                <div class="card-head"><svg class="ic ic-sm"><use href="#i-bolt"/></svg>事务事件流<span class="muted small" id="txn-count">0</span></div>
+                <ol class="timeline txn-timeline" id="txn-timeline"></ol>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- ── Run ─────────────────────────────────────────────── -->
-    <section class="view active" id="view-run">
+    <section class="view" id="view-run">
       <header class="view-head">
         <div>
           <h1>Agent 运行</h1>
@@ -219,6 +293,9 @@
         <button class="btn" id="btn-refresh-audit">刷新</button>
       </header>
       <div class="scroll-body">
+        <div class="section-title">事务审计链 · 哈希链逐条复核</div>
+        <div id="txn-audit"><div class="muted">加载中…</div></div>
+        <div class="section-title">Agent 运行记录</div>
         <div class="audit-grid" id="audit-grid"></div>
       </div>
     </section>
@@ -254,5 +331,6 @@
 
 <div class="toast hidden" id="toast"></div>
 <script src="/static/app.js"></script>
+<script src="/static/txn.js"></script>
 </body>
 </html>

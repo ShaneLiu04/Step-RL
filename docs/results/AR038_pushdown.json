@@ -1,0 +1,52 @@
+{
+ "meta": {
+  "python": "3.12.10",
+  "platform": "Windows-2022Server-10.0.20348-SP0",
+  "reads_per_point": 20,
+  "statistic": "median wall-clock per read"
+ },
+ "rows": [
+  {
+   "size": 12,
+   "content": "12 tickets, 0 follow-ups",
+   "records_full": 12,
+   "full": {
+    "median_ms": 35.0,
+    "requests": 2.0
+   },
+   "scoped": {
+    "median_ms": 13.7,
+    "requests": 1.0
+   },
+   "speedup": 2.6
+  },
+  {
+   "size": 200,
+   "content": "200 tickets, 188 follow-ups",
+   "records_full": 388,
+   "full": {
+    "median_ms": 991.5,
+    "requests": 16.0
+   },
+   "scoped": {
+    "median_ms": 66.8,
+    "requests": 1.0
+   },
+   "speedup": 14.8
+  },
+  {
+   "size": 1000,
+   "content": "1000 tickets, 988 follow-ups",
+   "records_full": 1988,
+   "full": {
+    "median_ms": 14487.1,
+    "requests": 80.0
+   },
+   "scoped": {
+    "median_ms": 296.9,
+    "requests": 1.0
+   },
+   "speedup": 48.8
+  }
+ ]
+}

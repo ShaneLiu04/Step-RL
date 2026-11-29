@@ -487,6 +487,10 @@ $("btn-refresh-audit").addEventListener("click", () => loadAudit().catch((e) => 
 async function loadSystem() {
   const m = await api("/api/meta");
   const apis = [
+    ["post", "/api/txn/sessions", "运行一次真实事务（观察台）"],
+    ["get", "/api/txn/sessions/{id}?since=n", "事务事件流（增量）"],
+    ["post", "/api/txn/sessions/{id}/choose|takeover|close", "消歧选择 · 浏览器接管 · 关闭现场"],
+    ["get", "/api/txn/audit", "事务审计链复核"],
     ["get", "/api/scenarios", "评测场景"],
     ["post", "/api/sessions", "创建真实运行"],
     ["ws", "/ws/{id}", "实时快照流"],
@@ -521,7 +525,7 @@ async function loadSystem() {
 (async function boot() {
   try {
     const meta = await api("/api/meta");
-    $("brand-sub").textContent = `v${meta.version} · Edge Agent`;
+    $("brand-sub").textContent = `v${meta.version} · 可验证的浏览器事务`;
     await loadScenarios();
     await refreshRecent();
   } catch (e) {

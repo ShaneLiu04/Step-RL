@@ -23,8 +23,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 from ..edge.site import PRODUCTS
 from ..edge.tasks import EVAL_TASKS, TaskSpec
-
-ROOT = Path(__file__).resolve().parent.parent.parent
+from ..paths import data_dir
 
 _FORM_ERRORS = {"checkout_name_requires_title": True, "checkout_address_requires_road": True}
 
@@ -216,7 +215,7 @@ def summarize(rows: List[Dict[str, Any]], wall_seconds: float) -> Dict[str, Any]
 
 
 def write_report(suite: str, rows: List[Dict[str, Any]], summary: Dict[str, Any], out_dir: Optional[Path] = None) -> Path:
-    out = out_dir or ROOT / "outputs" / "eval" / f"{suite}-{datetime.now():%Y%m%d-%H%M%S}"
+    out = out_dir or data_dir() / "eval" / f"{suite}-{datetime.now():%Y%m%d-%H%M%S}"
     out.mkdir(parents=True, exist_ok=True)
     (out / "results.json").write_text(json.dumps(rows, ensure_ascii=False, indent=2), encoding="utf-8")
     (out / "summary.json").write_text(json.dumps({"suite": suite, **summary}, ensure_ascii=False, indent=2), encoding="utf-8")

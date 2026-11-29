@@ -11,7 +11,7 @@
 [![AR036](https://img.shields.io/badge/AR036-false%20success%2073%25%20%E2%86%92%200%25%20%C2%B7%20n%3D2700-22C55E.svg)](docs/results/AR036_report.md)
 [![Unified suite](https://img.shields.io/badge/Unified%20suite-30%2F30%20%C2%B7%200%20LLM-22C55E.svg)](#实测结果)
 [![AR037](https://img.shields.io/badge/AR037-django--helpdesk%20%C2%B7%20unmodified%20%C2%B7%20false%20success%2080%25%20%E2%86%92%200%25-22C55E.svg)](docs/results/AR037_report.md)
-[![Tests](https://img.shields.io/badge/pytest-645%20passed-22C55E.svg)](tests/)
+[![Tests](https://img.shields.io/badge/pytest-695%20passed-22C55E.svg)](tests/)
 [![License: PolyForm Strict 1.0.0](https://img.shields.io/badge/License-PolyForm%20Strict%201.0.0%20%C2%B7%20%E7%A6%81%E6%AD%A2%E5%95%86%E7%94%A8-d73a49.svg)](#许可证源码公开禁止商用禁止剽窃)
 
 **让任何浏览器 Agent 的写操作，变成可验证、可回滚、可审计的事务。**
@@ -92,6 +92,22 @@
 **访谈未做。** “状态可读、写只能走界面”的流程是否真实存在，需要 3–5 位业务流程负责人确认。[访谈工具包](docs/validation/INTERVIEW_KIT.md) 已写好（假设、证伪条件、脚本、记录表），状态标注为**未执行**；[二手资料](docs/validation/DESK_RESEARCH.md) 分级标注，且明确不是访谈。
 
 复现：`step-rl helpdesk-eval --executor scripted --trials 30 --workers 4`（需要 `STEP_RL_HELPDESK_PYTHON` 或 `../venvs/helpdesk`，见 [integrations/django_helpdesk](integrations/django_helpdesk/)）。
+
+## 接入成本与人机交接：AR038
+
+AR037 证明了外壳有效，但接入要写读取器、契约、补偿器三样东西，停下来时只给人一段 JSON。AR038 处理的是“第一次用”和“停下来之后”：
+
+| 改动 | 做了什么 | 实测 |
+|---|---|---|
+| **一级接入：只配契约 + 写入围栏** | 不写补偿器；验证不过就停在原地，带交接包升级给人 | django-helpdesk 上 5 类干扰 × 30 次：假成功 **0/150**、静默损坏 **0/150**、不可逆伤害 **0/150**；60 次丢更新全部升级，60/60 带现场截图与浏览器会话（[报告](docs/results/AR038_report.md)）。代价：这 60 次要人处理，二级接入（加补偿器）的 C 条件会自动修好 |
+| **ReadPlan 主键范围下推** | 定位目标后，外壳只要求读取作用域内的记录；读取器不接参数时照常全量 | 真实 REST API，1000 张工单：全量 **14,487 ms / 80 次请求** → 下推 **297 ms / 1 次请求**；12 张时 35 → 14 ms（[数据](docs/results/AR038_pushdown.json)）。下推结果与“全量再裁剪”逐条相等（测试守护） |
+| **`step-rl txn record`** | 人正确地做一遍，生成契约草稿（效果、前置条件、作用域、围栏写入、忽略字段），并在录制本身上自检 | 在内置工单系统上用真实 Edge 录制，草稿在一个全新实例上重放为 `committed`（围栏开启，只放行录到的写请求）；尚未在第三方系统上录制 |
+| **写入围栏会说话** | 被拦的写返回 JSON 409 / 说明页 + `X-Step-RL-Fence` 头；`fence.drain()` 把每条拦截原因只交给执行器一次 | 由单元测试与真实浏览器测试覆盖；LLM 执行器读到说明后是否少重试，尚未实验 |
+| **交接包 HandoffBundle** | 一句话标题、逐字段改动（枚举翻成人话）、业务界面深链接、候选记录、现场截图、`step-rl txn takeover` 接管保留的浏览器会话 | 同名目标可以当场选择，而不是直接拒绝 |
+| **Studio 事务观察台** | 实时画面、契约、事件流、字段差分、外壳结局与独立裁判并排；消歧、截图、接管、审计回放 | 8 个内置场景，真实 Edge |
+| **第一印象** | `pip install step-rl` 零第三方依赖（浏览器 / Studio / 训练是 extras）；安装包不再往 site-packages 写数据；`Ref` 外键 `"3"` 与 `3` 对齐，字面量类型不符时给出提示 | 精简环境里 `doctor` 正常退出，`studio` 给出一行安装命令 |
+
+接入步骤、读取器写法与自查表见 **[接入指南](docs/INTEGRATION_GUIDE.md)**；规格见 [AR038](specs/changes/AR038-integration-cost-and-handoff/)。
 
 ## 三个机制
 
@@ -326,6 +342,8 @@ sequenceDiagram
 
 iOS × Codex 设计语言的控制台：左侧导航与最近运行，中间是真实浏览器的实时画面，右侧是执行轨迹、服务端购物车与订单验证。深浅双色，零前端依赖（原生 JS + CSS）。
 
+**事务观察台（AR038）**：选一个场景（正常、同名工单、误点“全部关闭”、隐藏字段被改、改版按钮、重复写入、丢写、同事并发），选一级 / 二级接入与围栏开关，就能看着外壳在真实 Edge 上工作：左边是执行器的实时画面，右边依次是契约（效果 + 帧条件）、事件流（解析 → 观察 → 每一次被放行或拦下的写 → 判决）、字段级差分（多余改动 / 缺失效果）、外壳结局与独立裁判是否一致。同名工单会停在“需要你来选”，候选写明差在哪个字段；停下的事务给出交接包，可以查看交接时的现场截图，一键在可见浏览器里接管。刷新页面会重新连上正在运行的会话；Studio 自己的事务也写进哈希链审计，可在审计回放页校验。
+
 <table>
   <tr>
     <td width="50%"><img src="docs/assets/studio-approval.jpg" alt="approval gate"><br/><sub><b>人工确认门禁</b>：到达“提交订单”前挂起，展示服务端购物车与优惠</sub></td>
@@ -360,6 +378,10 @@ iOS × Codex 设计语言的控制台：左侧导航与最近运行，中间是�
 | `step-rl run "<指令>"` / `--scenario <id>` | 单任务运行；场景模式打印每个动作、验证器谓词与服务端订单 |
 | `step-rl eval --suite smoke\|unified` | 验证套件（6 / 30 场景），并发执行，输出 `results.json · summary.json · report.md` |
 | `step-rl txn-eval [--trials N] [--workers W]` | 可验证事务实验：5 个条件 × 9 类故障 × n，真实浏览器 + 独立裁判，输出 Wilson 区间报告、JSON 与哈希链审计 |
+| `step-rl helpdesk-eval [--runs F]` | 同一事务层在未修改的 django-helpdesk 上的对照实验（AR037 / AR038） |
+| `step-rl txn record --url U --snapshot-url S` | 人做一遍任务，生成契约草稿并在录制上自检（AR038） |
+| `step-rl txn takeover handoff.json` | 用执行器保留的浏览器会话在可见浏览器里接管停下的事务 |
+| `step-rl txn audit FILE` | 校验审计哈希链，列出每条事务的结局与交接标题 |
 | `step-rl scenarios` | 列出 Studio 场景及其证据来源 |
 | `step-rl privacy-scan` | 扫描受版本控制的文件：工作站路径、私钥、API Key、URL 内凭据、本地私有词表 |
 
@@ -429,7 +451,8 @@ python scripts/ar029_jd_dryrun.py --browser-mode persistent --manual-login --que
 
 ```bash
 git clone https://github.com/ShaneLiu04/Step-RL.git && cd Step-RL
-pip install -e ".[dev]"          # 核心：fastapi · uvicorn · pydantic · playwright（无需 torch / GPU）
+pip install -e ".[dev]"          # 开发全家桶：浏览器 · Studio · 测试工具（无需 torch / GPU）
+# 只要事务核心：pip install step-rl（零第三方依赖）；按需加 [browser] / [studio] / [train]
 
 step-rl doctor --live            # 1. 体检：浏览器能否被真实驱动
 step-rl txn-eval --trials 10     # 2. 可验证事务：9 类故障下 5 种做法的对照（约 2 分钟）
@@ -454,7 +477,9 @@ step-rl studio                   # 4. 打开 http://127.0.0.1:8765
 | `step-rl txn-eval --trials 60 --workers 6` | **2,700 次**真实浏览器试验 · 635 s · 可验证事务假成功 **0/480**（Wilson 上界 1%）· 审计链 1,620 条完整（[报告](docs/results/AR036_report.md)） |
 | `step-rl eval --suite unified` | **30/30** · 0 LLM · 276 技能步 · 40–52 s（4 并发，随机器负载）；与 AR011 归档结果一致 |
 | `step-rl helpdesk-eval --executor scripted --trials 30` | **900 行**（750 次试验，含 5 类有干扰场景）· 未修改的 django-helpdesk 2.6.2 · 假成功 C/D **0/150**（A/B 120/150）· 审计链 545 条完整（[报告](docs/results/AR037_report.md)） |
-| `pytest tests -q` | **645 passed**，3 skipped（可选依赖 transformers / imagehash；含 AR037 真实 django-helpdesk + Edge 测试） |
+| `step-rl helpdesk-eval --runs F --trials 30` | AR038 一级接入（零补偿器）· 180 次试验 · 326 s · 假成功 / 静默损坏 / 不可逆伤害 **0/150** · 60 次升级全部带交接包与现场截图 · 审计链 180 条完整（[报告](docs/results/AR038_report.md)） |
+| `python scripts/ar038_pushdown_bench.py` | ReadPlan 下推，真实 django-helpdesk REST API：12 / 200 / 1000 张工单，全量 35 / 992 / 14,487 ms → 下推 14 / 67 / 297 ms，请求数 2 / 16 / 80 → 1（[数据](docs/results/AR038_pushdown.json)） |
+| `pytest tests -q` | **695 passed**，3 skipped（可选依赖 transformers / imagehash；含 AR037 / AR038 真实 django-helpdesk + Edge 测试与 Studio 事务观察台测试）· 384 s |
 | `ruff check --no-cache step_rl tests scripts` | All checks passed |
 | `step-rl privacy-scan` | CLEAN |
 | AR035 语句覆盖（标准库 `sys.settrace` 测量） | `catalog_registry.py` 100% · `backend.py` 100% · `session.py` 90.6% · `jd.py` 86.5%（未覆盖行均为 AR035 之前的既有代码） |
@@ -530,7 +555,8 @@ flowchart TB
 | 服务台是自建参考系统，故障是合成的（AR036）；**AR037 已在未修改的 django-helpdesk 上重做**，但只有 1 类任务（回复并解决）、场景全部是确定性的 | 增加第二类任务与更多上游系统；把 AR037 场景的发生率与真实工单库对照（E1 后半） |
 | 实验里的执行者是确定性脚本；LLM 臂只用了 1.7B 本地模型，完不成任务 | 换成能完成界面任务的模型（≥8B 或 API）后重跑 LLM 臂与 browser-use 对比（E3 后半）；端点可用 `STEP_RL_LLM_URL` 替换 |
 | 访谈未做，“状态可读、写只能走界面”的流程真实性仍未确认 | 3–5 位业务流程负责人访谈，工具包见 [INTERVIEW_KIT.md](docs/validation/INTERVIEW_KIT.md)（E6，最高优先级） |
-| 契约的范围与忽略字段由作者手写 | 从读接口 schema 推导默认范围；把审计列（`updated_by`）用作并发归因 |
+| 契约草稿可以录制生成（AR038），但只在内置工单系统上录过；草稿里的任务参数（例如回复正文）仍需人复核 | 在第三方系统上录制；从读接口 schema 推导默认范围；把审计列（`updated_by`）用作并发归因 |
+| 一级接入（零补偿器）把丢更新交给人：AR038 中 60/150 次干扰试验需要人工处理 | 对高频升级类型补二级补偿器；统计真实工单库中这类升级的发生率 |
 | 隐藏字段被覆盖时界面无法改回，只能升级给人 | 经审批的补偿通道（例如受控 API 回写），补偿仍需快照验证 |
 | 技能模板（`skill_library`）仍以本地商城的页面结构为字面量 | 技能模板只作为执行者之一维护，不再扩展 |
 | 京东只做只读 + 购物车 dry-run；护栏由离线夹具验证 | 人工登录后的真实页面 ST：校准 SKU 属性、推荐区规则、总额标签，并用脱敏真实 HTML 更新夹具 |

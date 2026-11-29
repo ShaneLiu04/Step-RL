@@ -7,10 +7,11 @@ Curated figures are copied verbatim from the archived AR / EX reports; the
 from __future__ import annotations
 
 import json
-from pathlib import Path
 from typing import Any, Dict, List
 
-RESULTS = Path(__file__).resolve().parent.parent.parent / "docs" / "results"
+from ..paths import results_dir
+
+RESULTS = results_dir()
 
 MILESTONES: List[Dict[str, Any]] = [
     {
@@ -97,6 +98,8 @@ ABLATIONS: List[Dict[str, Any]] = [
 
 
 def _load(name: str) -> Any:
+    if RESULTS is None:
+        return None
     path = RESULTS / name
     if not path.is_file():
         return None

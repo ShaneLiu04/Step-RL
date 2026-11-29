@@ -15,18 +15,15 @@ classifiers = [
     "License :: Other/Proprietary License",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
 ]
-# Deterministic runtime + Studio: no torch, no GPU.
-dependencies = [
-    "fastapi>=0.110",
-    "uvicorn>=0.29",
-    "pydantic>=2.5",
-    "PyYAML>=6.0",
-    "playwright>=1.43",
-]
+# The transaction core (contracts, snapshots, fence, audit) is standard library
+# only.  Everything that drives a browser or serves a UI is an extra.
+dependencies = []
 
 [project.optional-dependencies]
-studio = []
+browser = ["playwright>=1.43"]
+studio = ["playwright>=1.43", "fastapi>=0.110", "uvicorn>=0.29", "pydantic>=2.5"]
 train = [
+    "PyYAML>=6.0",
     "torch>=2.1",
     "transformers>=4.51",
     "accelerate>=0.28",
@@ -37,7 +34,7 @@ train = [
 ]
 serve = ["vllm>=0.5", "openai>=1.30"]
 track = ["wandb>=0.17", "mlflow>=2.13", "prometheus-client>=0.20"]
-dev = ["pytest>=8.1", "pytest-asyncio>=0.23", "httpx>=0.27", "ruff>=0.6", "pillow>=10.2", "numpy>=1.26"]
+dev = ["step-rl[studio]", "pytest>=8.1", "pytest-asyncio>=0.23", "httpx>=0.27", "ruff>=0.6", "pillow>=10.2", "numpy>=1.26"]
 
 [project.scripts]
 step-rl = "step_rl.cli:main"
