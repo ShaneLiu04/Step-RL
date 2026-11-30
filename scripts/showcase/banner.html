@@ -70,7 +70,7 @@
   .chrome .r { background: #F87171; } .chrome .y { background: #FBBF24; } .chrome .g { background: #34D399; }
   .chrome .title { margin-left: 8px; font-size: 11px; color: #98A8C4; letter-spacing: 0.06em; }
   .chrome .live { margin-left: auto; font-size: 10px; color: #7FE9D2; border: 1px solid rgba(46,242,194,0.35); padding: 2px 8px; border-radius: 999px; background: rgba(46,242,194,0.08); }
-  .shot { width: 100%; height: 300px; object-fit: cover; object-position: top left; border-radius: 14px; border: 1px solid rgba(255,255,255,0.10); }
+  .shot { width: 100%; height: 300px; object-fit: contain; background: #0A0F1A; border-radius: 14px; border: 1px solid rgba(255,255,255,0.10); }
   .metrics { display: flex; gap: 8px; }
   .metric { flex: 1; border-radius: 10px; padding: 7px 9px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.10); }
   .metric b { display: block; font-size: 13px; color: var(--teal); font-variant-numeric: tabular-nums; }
@@ -83,33 +83,33 @@
       <img class="logo" src="../../step_rl/console/static/logo.svg" alt="" />
       <div class="meta">
         <div class="eyebrow">Verifier-driven · Edge Web Agent</div>
-        <div class="version"><span class="dot"></span><b>v4.20.0</b> · Studio + CLI + FDE · AR035</div>
+        <div class="version"><span class="dot"></span><b>v4.20.0</b> · Studio + CLI + txn shell</div>
       </div>
     </div>
     <h1>Step-RL <span>Studio</span></h1>
-    <div class="tag">会编译自己的 Web Agent：先验证，再执行，最后 0 LLM 复用</div>
-    <div class="sub">Hierarchical RL · Executable verifier · Compiled &amp; self-healing skills · Real browser</div>
+    <div class="tag">让浏览器 Agent 的写操作，可验证、可回滚、可审计</div>
+    <div class="sub">Verified transactions · Write fence · Hash-chained audit · Human hand-off</div>
     <div class="chips">
       <span class="chip"><b>30/30</b> 统一回归</span>
       <span class="chip"><b>0</b> LLM 调用</span>
-      <span class="chip"><b>AR035</b> 真实站点护栏</span>
-      <span class="chip"><b>−62.7%</b> 观测往返</span>
-      <span class="chip">服务端状态判定成功</span>
+      <span class="chip"><b>AR036</b> 假成功 73% → 0%</span>
+      <span class="chip"><b>AR037</b> 真实系统 80% → 0%</span>
+      <span class="chip"><b>49×</b> 读取下推</span>
     </div>
-    <div class="foot"><b>527 tests passed</b> · CPU-first · Edge / Chromium · PolyForm Strict</div>
+    <div class="foot"><b>769 tests passed</b> · CPU-first · Edge / Chromium · PolyForm Strict</div>
   </div>
   <div class="preview">
     <div class="chrome">
       <i class="r"></i><i class="y"></i><i class="g"></i>
-      <span class="title">Step-RL Studio · 证据实验室</span>
+      <span class="title">Step-RL Studio · 事务外壳</span>
       <span class="live">LIVE</span>
     </div>
-    <img class="shot" src="../../docs/assets/studio-dark-evidence.jpg" alt="" />
+    <img class="shot" src="../../docs/assets/txn-shell-verdict.jpg" alt="" />
     <div class="metrics">
-      <div class="metric"><b>30/30</b><span>UNIFIED SUITE</span></div>
-      <div class="metric"><b>0</b><span>LLM CALLS</span></div>
-      <div class="metric"><b>2.73×</b><span>PARALLEL</span></div>
-      <div class="metric"><b>−62.7%</b><span>ROUND TRIPS</span></div>
+      <div class="metric"><b>2,700</b><span>REAL TRIALS</span></div>
+      <div class="metric"><b>0</b><span>FALSE SUCCESS</span></div>
+      <div class="metric"><b>769</b><span>TESTS</span></div>
+      <div class="metric"><b>49×</b><span>SCOPED READS</span></div>
     </div>
   </div>
 </body>
