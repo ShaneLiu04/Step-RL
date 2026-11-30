@@ -981,3 +981,40 @@ def test_created_effect_is_satisfied_when_exact_and_duplicates_only_count_in_a_s
     assert [v.kind for v in contract(True).verify(before, twice).violations] == ["duplicate"]
     loose = contract(False).verify(before, twice)
     assert loose.ok and len(loose.satisfied) == 1  # a loose frame tolerates the surplus
+
+
+def test_hand_off_tells_the_person_which_value_to_put_back():
+    def run_with(compensator):
+        world = World(small_world())
+
+        async def executor(_b):
+            world.state["items"]["1"].update(status="closed", name="oops")  # `name` was never declared
+            return Claim(True)
+
+        return run(run_transaction(close_alpha(), executor, world.read, settle=FAST, compensator=compensator,
+                                   handoff=Handoff())).handoff
+
+    plain = run_with(None)  # level one: nothing was tried, so no excuse is offered
+    step = next(a for a in plain.actions if "改回" in a)
+    assert step == "把items 1 的「name」改回 'alpha'"
+
+    async def cannot(delta, before):
+        return None  # tried, changed nothing
+
+    tried = run_with(cannot)
+    step = next(a for a in tried.actions if "改回" in a)
+    assert step.startswith("把items 1 的「name」改回 'alpha'（补偿器没能做到") and "后台或数据库" in step
+
+    world = World(small_world())
+
+    async def executor(_b):
+        world.state["items"]["1"].update(status="closed", name="oops")
+        return Claim(True)
+
+    async def restores(delta, before):
+        world.state["items"]["1"].update(status="open", name="alpha")
+        return ["a mail went out"]
+
+    done = run(run_transaction(close_alpha(), executor, world.read, settle=FAST, compensator=restores,
+                               handoff=Handoff())).handoff
+    assert not any("改回" in a for a in done.actions)  # everything is back; only the mail is left

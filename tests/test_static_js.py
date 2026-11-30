@@ -26,3 +26,24 @@ def test_every_script_is_referenced_by_the_page():
 def test_script_parses(script):
     proc = subprocess.run(["node", "--check", str(script)], capture_output=True, text=True, timeout=60)
     assert proc.returncode == 0, proc.stderr[-600:]
+
+
+def test_static_files_are_revalidated_so_an_upgrade_is_not_hidden_by_the_browser_cache():
+    from fastapi.testclient import TestClient
+
+    from step_rl.console.app import app
+
+    client = TestClient(app)
+    first = client.get("/static/styles.css")
+    assert first.status_code == 200 and first.headers["cache-control"] == "no-cache"
+    again = client.get("/static/styles.css", headers={"If-None-Match": first.headers["etag"]})
+    assert again.status_code == 304  # still cheap: revalidation, not a full download
+
+
+def test_stylesheet_has_a_small_screen_layout():
+    """At 420 px the title used to wrap one character per line (seen in a real browser)."""
+
+    css = (STATIC / "styles.css").read_text(encoding="utf-8")
+    assert "@media (max-width: 760px)" in css
+    small = css.split("@media (max-width: 760px)", 1)[1]
+    assert "grid-template-columns: minmax(0, 1fr)" in small and ".sidebar" in small

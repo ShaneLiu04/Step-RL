@@ -277,7 +277,10 @@ function renderChoice(v) {
   box.dataset.seq = String(ask.seq);
   const h = ask.handoff;
   const cands = h.candidates.filter((c) => !c.why.length);
-  const fields = [...new Set(cands.flatMap((c) => Object.keys(c.fields)))];
+  // a field that only repeats the record's own key (``id`` next to the 编号 column) tells the person nothing
+  const fields = [...new Set(cands.flatMap((c) => Object.keys(c.fields)))].filter((f) =>
+    cands.some((c) => String(c.fields[f] ?? "") !== String(c.pk))
+  );
   box.innerHTML = `<div class="card-head">${icon("i-target", "ic ic-sm")}${esc(h.headline)}</div>
     <p class="muted small">执行器还没有动。选中的记录会写进审计链；如果都不是，拒绝即可，系统不会有任何改动。</p>
     <table class="table"><thead><tr><th>编号</th>${fields.map((f) => `<th>${esc(f)}</th>`).join("")}<th></th></tr></thead><tbody>${cands

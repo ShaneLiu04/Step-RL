@@ -439,6 +439,20 @@ def _meta() -> Dict[str, Any]:
     }
 
 
+class _RevalidatedStatic(StaticFiles):
+    """Static files that the browser must revalidate (ETag -> 304 when unchanged).
+
+    Without ``Cache-Control`` a browser applies heuristic freshness to files that
+    carry only ``Last-Modified``: after an upgrade (or an edit) it kept serving the
+    old stylesheet for minutes.  Found while checking a CSS fix in a real browser.
+    """
+
+    async def get_response(self, path: str, scope):  # type: ignore[override]
+        response = await super().get_response(path, scope)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
 @asynccontextmanager
 async def _lifespan(_app: FastAPI):
     yield
@@ -448,7 +462,7 @@ async def _lifespan(_app: FastAPI):
 def create_app() -> FastAPI:
     app = FastAPI(title="Step-RL Studio", version=VERSION, lifespan=_lifespan)
     if STATIC.is_dir():
-        app.mount("/static", StaticFiles(directory=STATIC), name="static")
+        app.mount("/static", _RevalidatedStatic(directory=STATIC), name="static")
 
     def _get(session_id: str) -> Session:
         session = manager.sessions.get(session_id)

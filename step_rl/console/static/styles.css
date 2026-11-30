@@ -411,6 +411,7 @@ button { font-family: inherit; }
 #txn-choice { border-color: rgba(255, 159, 10, 0.45); box-shadow: 0 0 0 3px var(--orange-bg); }
 #txn-choice p { margin: 0 0 10px; }
 #txn-choice .controls { margin-top: 10px; }
+#txn-choice td.mono, #txn-choice .btn-primary { white-space: nowrap; }
 #txn-handoff { border-color: rgba(255, 69, 58, 0.35); }
 .hand-headline { font-size: 15px; font-weight: 650; line-height: 1.45; margin-bottom: 6px; }
 .hand-sec { margin-top: 10px; }
@@ -431,4 +432,21 @@ button { font-family: inherit; }
   .scenario-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .evi-row, .sys-grid { grid-template-columns: 1fr; }
+}
+
+/* A narrow window (a split editor pane, a phone): the side bar becomes a top bar. Found in a real
+   browser at 420 px, where the title wrapped one character per line. */
+@media (max-width: 760px) {
+  .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .sidebar { flex-direction: row; flex-wrap: wrap; align-items: center; padding: 10px 12px; gap: 8px 12px; border-right: 0; border-bottom: 1px solid var(--line); }
+  .runtime-card, .side-section, .side-foot { display: none; }
+  .nav { flex-direction: row; flex: 1 1 100%; overflow-x: auto; gap: 4px; scrollbar-width: none; }
+  .nav::-webkit-scrollbar { display: none; }
+  .nav-item { white-space: nowrap; flex: none; padding: 6px 10px; }
+  .view-head { flex-wrap: wrap; align-items: flex-start; padding: 16px 16px 10px; gap: 10px; }
+  .view-head h1 { font-size: 22px; }
+  .scroll-body { padding: 4px 16px 24px; }
+  .scenario-grid, .txn-grid, .kpi-grid, .state-grid, .txn-verdicts, .tiles, .sys-grid, .evi-row { grid-template-columns: minmax(0, 1fr); }
+  .live-grid { grid-template-columns: minmax(0, 1fr); }
+  .table { display: block; overflow-x: auto; }
 }

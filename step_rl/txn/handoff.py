@@ -199,6 +199,40 @@ def candidates_for(contract: Contract, snapshot: Snapshot, h: Handoff) -> List[C
     return out
 
 
+def restore_steps(changes: Sequence[Change], last: Any, h: Handoff) -> List[str]:
+    """What a person has to do, per undeclared change that is still in the system.
+
+    "Restore it by hand" is no instruction when the field is not on any screen
+    (found with a real browser: a value the server reset was shown nowhere on the
+    record's page).  So say the old value, and say it plainly when automatic
+    restoring was tried and failed - the UI the executor drives may simply not
+    have it.
+    """
+
+    if last is None:
+        return []
+    residual = (getattr(last, "residual", None) or {})
+    still = residual.get("updated") or {}
+    configured = getattr(last, "compensated", None) is not None
+    steps: List[str] = []
+    for c in changes:
+        if c.kind != "collateral":
+            continue
+        who = f"{_name(h, c.collection)} {c.pk}"
+        if c.field:
+            if configured and c.field not in (still.get(c.collection, {}).get(c.pk) or {}):
+                continue  # the compensator put this one back
+            steps.append(f"把{who} 的「{c.field}」改回 {_value(h, c.collection, c.field, c.before)}"
+                         + ("（补偿器没能做到；执行器驱动的界面上可能没有这个字段，需要用后台或数据库修改）"
+                            if configured else ""))
+        elif configured and c.pk not in (residual.get("created", {}).get(c.collection, {})
+                                         if "多出" in c.text else residual.get("deleted", {}).get(c.collection, {})):
+            continue
+        else:
+            steps.append(f"{'删除多出来的' if '多出' in c.text else '恢复被删除的'}{who}")
+    return steps
+
+
 def build_bundle(
     *,
     outcome: str,
@@ -246,6 +280,7 @@ def build_bundle(
         if irreversible:
             reasons.append("部分影响无法撤回（见下）")
         actions = ["打开现场截图或接管浏览器，核对下面列出的改动",
+                   *restore_steps(changes, last, h),
                    "在业务系统里手工恢复或确认这些改动（链接已附上）"]
         if irreversible:
             actions.append("联系受影响的人：这些影响不能靠回滚消除")

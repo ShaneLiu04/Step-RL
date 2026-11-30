@@ -12,7 +12,7 @@
 [![Unified suite](https://img.shields.io/badge/Unified%20suite-30%2F30%20%C2%B7%200%20LLM-22C55E.svg)](#实测结果)
 [![AR037](https://img.shields.io/badge/AR037-django--helpdesk%20%C2%B7%20unmodified%20%C2%B7%20false%20success%2080%25%20%E2%86%92%200%25-22C55E.svg)](docs/results/AR037_report.md)
 [![AR038](https://img.shields.io/badge/AR038-zero--compensator%20start%20%C2%B7%20scoped%20reads%2049%C3%97%20%C2%B7%20hand--off-22C55E.svg)](docs/results/AR038_report.md)
-[![Tests](https://img.shields.io/badge/pytest-766%20passed-22C55E.svg)](tests/)
+[![Tests](https://img.shields.io/badge/pytest-769%20passed-22C55E.svg)](tests/)
 [![License: PolyForm Strict 1.0.0](https://img.shields.io/badge/License-PolyForm%20Strict%201.0.0%20%C2%B7%20%E7%A6%81%E6%AD%A2%E5%95%86%E7%94%A8-d73a49.svg)](#许可证源码公开禁止商用禁止剽窃)
 
 **让任何浏览器 Agent 的写操作，变成可验证、可回滚、可审计的事务。**
@@ -480,7 +480,7 @@ step-rl studio                   # 4. 打开 http://127.0.0.1:8765
 | `step-rl helpdesk-eval --executor scripted --trials 30` | **900 行**（750 次试验，含 5 类有干扰场景）· 未修改的 django-helpdesk 2.6.2 · 假成功 C/D **0/150**（A/B 120/150）· 审计链 545 条完整（[报告](docs/results/AR037_report.md)） |
 | `step-rl helpdesk-eval --runs F --trials 30` | AR038 一级接入（零补偿器）· 180 次试验 · 326 s · 假成功 / 静默损坏 / 不可逆伤害 **0/150** · 60 次升级全部带交接包与现场截图 · 审计链 180 条完整（[报告](docs/results/AR038_report.md)） |
 | `python scripts/ar038_pushdown_bench.py` | ReadPlan 下推，真实 django-helpdesk REST API：12 / 200 / 1000 张工单，全量 35 / 992 / 14,487 ms → 下推 14 / 67 / 297 ms，请求数 2 / 16 / 80 → 1（[数据](docs/results/AR038_pushdown.json)） |
-| `pytest tests -q` | **766 passed**，3 skipped（可选依赖 transformers / imagehash；含 AR037 / AR038 真实 django-helpdesk + Edge 测试、Studio 事务观察台测试与 AR039 模型化 / 缺口测试）· 383 s；`python scripts/pytest_shards.py -j 8` 分片并行 146 s |
+| `pytest tests -q` | **769 passed**，3 skipped（可选依赖 transformers / imagehash；含 AR037 / AR038 真实 django-helpdesk + Edge 测试、Studio 事务观察台测试与 AR039 模型化 / 缺口测试）· `python scripts/pytest_shards.py -j 8` 分片并行 125 s（顺序运行上一次测得 383 s，加测试前） |
 | `python scripts/mutation_probe.py -j 8` | AR039 变异探测，`txn` 8 个模块 314 个变异：首次诚实运行幸存 89 个（检出 72%），补测试后 0 个幸存（21 个靠超时检出）· 未变异对照组全部幸存。**测试是照着幸存者写的，这个数是调到饱和的，不是独立的质量度量**（[说明](docs/TESTING.md)） |
 | `ruff check --no-cache step_rl tests scripts` | All checks passed |
 | `step-rl privacy-scan` | CLEAN |
